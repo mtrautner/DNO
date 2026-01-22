@@ -12,12 +12,10 @@
 # Create logs directory if it doesn't exist
 mkdir -p logs
 
-# Get the experiment directory based on SLURM_ARRAY_TASK_ID
-SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-PROJECT_ROOT="$( cd "$SCRIPT_DIR/../../.." && pwd )"
+cd '/resnick/groups/astuart/trautner/DNO/experiments/fno-hyperparam-darcy'
 
 # Find all experiment directories and sort them
-EXPERIMENTS=($(ls -d ${SCRIPT_DIR}/fno-exp*/ 2>/dev/null | sort | sed 's|/$||'))
+EXPERIMENTS= $(ls -d fno-exp*/)
 
 # Check if we have any experiments
 if [ ${#EXPERIMENTS[@]} -eq 0 ]; then

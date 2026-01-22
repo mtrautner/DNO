@@ -4,8 +4,8 @@
 #SBATCH --error=logs/slurm-%A_%a.err
 #SBATCH --array=0 #-161%20  # Run 20 jobs in parallel, adjust %20 to change parallelism
 #SBATCH --time=48:00:00
-#SBATCH --partition=gpu
 #SBATCH --gres=gpu:1
+#SBATCH --partition=gpu
 #SBATCH --mem=16G
 #SBATCH --cpus-per-task=4
 
@@ -21,6 +21,18 @@ cd "$SCRIPT_DIR" || {
     echo "Error: Cannot change to script directory: $SCRIPT_DIR"
     exit 1
 }
+
+# Debug GPU allocation
+echo "=== GPU Debug Info ==="
+echo "SLURM_JOB_ID: $SLURM_JOB_ID"
+echo "SLURM_LOCALID: $SLURM_LOCALID"
+echo "CUDA_VISIBLE_DEVICES: $CUDA_VISIBLE_DEVICES"
+echo "GPU check:"
+nvidia-smi --list-gpus 2>/dev/null || echo "nvidia-smi failed"
+echo "======================"
+
+# Ensure CUDA is visible to Python
+export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}
 
 # Find all experiment directories and sort them
 EXPERIMENTS=($(ls -d fno-exp*/ 2>/dev/null | sort | sed 's|/$||'))
@@ -75,9 +87,12 @@ cd "$PROJECT_ROOT" || {
 
 # Activate conda environment if needed (uncomment and modify if using conda)
 # source activate your_env_name
+# Verify PyTorch can see CUDA before training
+
+python -c "import torch; print(f'PyTorch CUDA available: {torch.cuda.is_available()}'); print(f'Device count: {torch.cuda.device_count() if torch.cuda.is_available() else 0}')"
 
 # Run the training script
-python train_fno.py "$CONFIG_FILE"
+python -u train_fno.py "$CONFIG_FILE"
 
 EXIT_CODE=$?
 

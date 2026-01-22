@@ -2,7 +2,7 @@
 #SBATCH --job-name=fno-hyperparam
 #SBATCH --output=logs/slurm-%A_%a.out
 #SBATCH --error=logs/slurm-%A_%a.err
-#SBATCH --array=0-161%20  # Run 20 jobs in parallel, adjust %20 to change parallelism
+#SBATCH --array=0 #-161%20  # Run 20 jobs in parallel, adjust %20 to change parallelism
 #SBATCH --time=48:00:00
 #SBATCH --partition=gpu
 #SBATCH --gres=gpu:1
@@ -12,14 +12,25 @@
 # Create logs directory if it doesn't exist
 mkdir -p logs
 
-cd '/resnick/groups/astuart/trautner/DNO/experiments/fno-hyperparam-darcy'
+# Set script directory (adjust path as needed for your cluster)
+SCRIPT_DIR='/resnick/groups/astuart/trautner/DNO/experiments/fno-hyperparam-darcy'
+PROJECT_ROOT='/resnick/groups/astuart/trautner/DNO'
+
+# Change to script directory
+cd "$SCRIPT_DIR" || {
+    echo "Error: Cannot change to script directory: $SCRIPT_DIR"
+    exit 1
+}
 
 # Find all experiment directories and sort them
-EXPERIMENTS= $(ls -d fno-exp*/)
+EXPERIMENTS=($(ls -d fno-exp*/ 2>/dev/null | sort | sed 's|/$||'))
 
 # Check if we have any experiments
 if [ ${#EXPERIMENTS[@]} -eq 0 ]; then
     echo "Error: No experiment directories found in $SCRIPT_DIR"
+    echo "Current directory: $(pwd)"
+    echo "Directory contents:"
+    ls -la
     exit 1
 fi
 
@@ -31,6 +42,8 @@ fi
 
 # Get the experiment for this array task
 EXP_DIR="${EXPERIMENTS[$SLURM_ARRAY_TASK_ID]}"
+# Make it an absolute path
+EXP_DIR="$SCRIPT_DIR/$EXP_DIR"
 EXP_NAME=$(basename "$EXP_DIR")
 
 # Check if experiment directory exists
@@ -55,7 +68,10 @@ echo "Time: $(date)"
 echo "=========================================="
 
 # Change to project root
-cd "$PROJECT_ROOT"
+cd "$PROJECT_ROOT" || {
+    echo "Error: Cannot change to project root: $PROJECT_ROOT"
+    exit 1
+}
 
 # Activate conda environment if needed (uncomment and modify if using conda)
 # source activate your_env_name

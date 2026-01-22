@@ -1,4 +1,4 @@
-data_path: data-generation/darcy/darcy_flow_2d_coarse.mat
+data_path: data-generation/darcy/darcy_flow_2d.mat
 data_is_mat: true
 N_modes: 8
 width: 128

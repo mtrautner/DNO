@@ -15,7 +15,7 @@ BASE_DIR = Path(__file__).parent
 
 # Template config based on code_debug/config.yml
 BASE_CONFIG = {
-    'data_path': "data-generation/darcy/darcy_flow_2d_coarse.mat",
+    'data_path': "data-generation/darcy/darcy_flow_2d.mat",
     'data_is_mat': True,
     'N_modes': 12,  # Default, will be overridden by hyperparams
     'width': 64,  # Default, will be overridden by hyperparams

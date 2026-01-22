@@ -2,7 +2,8 @@ import torch
 import torch.nn as nn
 import torch.fft as fft
 import torch.nn.functional as F
-
+from model.utilities_module import get_Lap_eigfunc_sq_proj_2d, Lap_eigfunc_sum_sq_2d
+import pdb
 
 def _get_act(act):
     """
@@ -27,12 +28,12 @@ class MLP(nn.Module):
     """
     Pointwise single hidden layer fully-connected neural network applied to last axis of input
     """
-    def __init__(self, channels_in, channels_hid, channels_out, act='gelu'):
+    def __init__(self, channels_in, channels_hid, channels_out, act='gelu', bias=True):
         super(MLP, self).__init__()
         
-        self.fc1 = nn.Linear(channels_in, channels_hid)
+        self.fc1 = nn.Linear(channels_in, channels_hid, bias=bias)
         self.act = _get_act(act)
-        self.fc2 = nn.Linear(channels_hid, channels_out)
+        self.fc2 = nn.Linear(channels_hid, channels_out, bias=bias)
 
     def forward(self, x):
         """
@@ -417,3 +418,50 @@ class LinearDecoder2d(nn.Module):
         
         # Return to physical space
         return fft.irfft2(x, s=s)
+    
+class DirichletSquareLayer2d(nn.Module):
+    def __init__(self, in_channels, out_channels, modes1, modes2):
+        """
+        Dirichlet integral operator layer defined for functions over the square with homogeneous Dirichlet boundary conditions. Maps functions to functions.
+        Projects into basis of eigenfunctions of the Laplacian on the square with homogeneous Dirichlet boundary conditions.
+        """
+        super(DirichletSquareLayer2d, self).__init__()
+
+        self.in_channels = in_channels
+        self.out_channels = out_channels
+
+        # Number of eigenmodes in each direction to multiply
+        self.modes1 = modes1 
+        self.modes2 = modes2
+
+        self.scale = 1. / (self.in_channels * self.out_channels)
+        self.weights = nn.Parameter(self.scale * torch.rand(self.in_channels, self.out_channels, self.modes1, self.modes2, dtype=torch.float))
+
+    def forward(self, x, s=None):
+        """
+        Input shape (of x):     (batch, channels, ..., nx_in, ny_in)
+        s:                      (list or tuple, length 2): desired spatial resolution (s,s) in output space
+        """
+        # Original resolution
+        out_ft = list(x.shape)
+        out_ft[1] = self.out_channels
+        xsize = out_ft[-2:]
+
+        # Compute eigenfunction coefficients
+        x = get_Lap_eigfunc_sq_proj_2d(x, self.modes1, self.modes2)  # shape (..., modes1, modes2)
+
+        # Multiply relevant modes
+        out_ft = torch.zeros(*out_ft[:-2], self.modes1, self.modes2, dtype=torch.float, device=x.device)
+        out_ft = compl_mul(x, self.weights) #[..., :self.modes1, :self.modes2]\
+
+        # Return to physical space
+        if s is None or tuple(s) == tuple(xsize):
+            x = Lap_eigfunc_sum_sq_2d(out_ft, xsize)
+        else:
+            new_shape = tuple(s) 
+            # combine batchsize and channelsize with new_shape
+            new_shape = (out_ft.shape[0], out_ft.shape[1]) + new_shape
+            x = Lap_eigfunc_sum_sq_2d(out_ft, new_shape)
+            # x = fft.ifft2(resize_fft2(out_ft, s), s=s, norm="forward").real / (xsize[-2] * xsize[-1])
+
+        return x

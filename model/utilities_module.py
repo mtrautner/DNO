@@ -10,7 +10,7 @@ from functools import reduce
 import numpy as np
 import scipy.io
 import hdf5storage
-
+import pdb
 #################################################
 #
 # utilities
@@ -264,3 +264,49 @@ def count_params(model):
         c += reduce(operator.mul,
                     list(p.size()+(2,) if p.is_complex() else p.size()))
     return c
+
+def get_Lap_eigfunc_sq_proj_2d(x,k1,k2):
+    """
+    Input shape (of x):     (batch, channels, nx_in, ny_in)
+    """
+    batchsize = x.shape[0]
+    channelsize = x.shape[1]
+    nx_in = x.shape[-2]
+    ny_in = x.shape[-1]
+  
+    xx = torch.linspace(0, 1 - 1.0 / nx_in, nx_in)
+    yy = torch.linspace(0, 1 - 1.0 / ny_in, ny_in)
+    X, Y = torch.meshgrid(xx, yy, indexing='ij')   # shape (nx_in, ny_in)
+
+    x_proj = torch.zeros((batchsize, channelsize, k1, k2), device=x.device)  # shape (batch, channels, len(k1), len(k2))
+    for i in range(k1):
+        for j in range(k2):
+            phi_ij = 2* torch.sin(np.pi * (i+1) * X) * torch.sin(np.pi * (j+1) * Y)
+            x_proj[:,:,i,j] = torch.sum(x * phi_ij, dim=(-2,-1)) * (1.0/(nx_in*ny_in))
+    
+    return x_proj
+
+def Lap_eigfunc_sum_sq_2d(x,out_ft):
+    '''
+    Input shape (of x):     (batch, channels, len(k1), len(k2))
+    Output shape (of x): out_ft   (batch, channels, nx_out, ny_out)
+    '''
+
+    batchsize = x.shape[0]
+    channelsize = x.shape[1]
+    nx_out = out_ft[-2]
+    ny_out = out_ft[-1]
+    k1 = x.shape[-2]
+    k2 = x.shape[-1]
+
+    xx = torch.linspace(0, 1 - 1/nx_out, nx_out,device=x.device)
+    yy = torch.linspace(0, 1 - 1/ny_out, ny_out,device=x.device)
+    X, Y = torch.meshgrid(xx, yy, indexing='ij')   # shape (nx_out, ny_out)
+
+    x_out = torch.zeros((batchsize, channelsize, nx_out, ny_out), device=x.device)  # shape (batch, channels, nx_out, ny_out)
+    for i in range(k1):
+        for j in range(k2):
+            phi_ij = 2*torch.sin(np.pi * (i+1) * X) * torch.sin(np.pi * (j+1) * Y) # shape (nx_out, ny_out)
+            x_out += x[:,:,i,j].unsqueeze(-1).unsqueeze(-1) * phi_ij
+    
+    return x_out

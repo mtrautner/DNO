@@ -24,9 +24,10 @@ def train_fno(config_yml_path):
     save_prefix = config['save_prefix'] # prefix for saving results
     data_path = config['data_path'] # where the data is stored
     N_train = int(config['N_train'])  # training sample size
+    N_val = int(config['N_val'])  # validation sample size
     N_test = int(config['N_test'])  # test sample size
     FNM_layers = int(config['N_layers'])  # number of layers in FNO model
-    FNM_modes = int(config['N_modes'])  # number of Fourier modes in FNO model
+    N_modes = int(config['N_modes'])  # number of Fourier modes in FNO model
     FNM_width = int(config['width'])  # width of FNO model
     input_data_name = config['input_data_name']  # name of the input data
     output_data_name = config['output_data_name']  # name of the output data
@@ -104,13 +105,17 @@ def train_fno(config_yml_path):
 
     N_max = input_all.shape[0]
 
-    assert N_train + N_test <= N_max, "N_train + N_test must be less than or equal to the total number of samples in the dataset."
+    assert N_train + N_val + N_test <= N_max, "N_train + N_val + N_test must be less than or equal to the total number of samples in the dataset."
 
-    # Separate train and test
+    # Separate train, validation, and test
+    # Test comes from the end, validation from before test, train from the beginning
     x_train_all = input_all[:N_train, ...]  # training input data
     y_train_all  = output_all[:N_train, ...]  # training output data
 
-    x_test = input_all[-N_test:, ...]  # test input data
+    x_val = input_all[-(N_test+N_val):-N_test, ...]  # validation input data (before test)
+    y_val = output_all[-(N_test+N_val):-N_test, ...]  # validation output data
+
+    x_test = input_all[-N_test:, ...]  # test input data (from the end)
     y_test = output_all[-N_test:, ...]  # test output data
 
     # Training objects
@@ -120,6 +125,7 @@ def train_fno(config_yml_path):
     loss_vec = LpLoss(size_average=False, reduction=False) # relative L^2 error (not summed)
 
     # Process evaluation
+    val_loader = DataLoader(TensorDataset(x_val, y_val), batch_size=batch_size, shuffle=False)
     test_loader = DataLoader(TensorDataset(x_test, y_test), batch_size=batch_size, shuffle=False)
 
     # Initialize output files
@@ -127,6 +133,7 @@ def train_fno(config_yml_path):
     model_dict = {}
     optimizer_dict = {}
     train_errors_all = []
+    val_errors_all = []
     test_errors_all = []
     errors_test_list = []
 
@@ -167,7 +174,7 @@ def train_fno(config_yml_path):
         ################################################################
         s_outputspace = y_train.shape[-2:] #tuple(y_train.shape[-2:])   # same output shape as the output dataset
         
-        model = my_model(modes1 = FNM_modes, width = FNM_width, n_layers = FNM_layers, s_outputspace=s_outputspace, d_in = d_in).to(device)
+        model = my_model(modes1 = N_modes, modes2 = N_modes, width = FNM_width, n_layers = FNM_layers, s_outputspace=s_outputspace, d_in = d_in).to(device)
 
         print(model)
         print("FNO parameter count:", count_params(model))
@@ -177,8 +184,9 @@ def train_fno(config_yml_path):
                                                     step_size=scheduler_step,
                                                     gamma=scheduler_gamma)
             
-        errors = torch.zeros((epochs, 1))
+        errors = torch.zeros((epochs, 3))  # [train, val, test]
         train_errors_all.append(errors.numpy())
+        val_errors_all.append(errors.numpy())
         test_errors_all.append(errors.numpy())
 
         t0 = default_timer()
@@ -202,10 +210,19 @@ def train_fno(config_yml_path):
                 train_loss += loss.item()
                 
             model.eval()
+            val_loss = 0.0
             test_loss = 0.0
 
-
             with torch.no_grad():
+                # Compute validation error
+                for x, y in val_loader:
+                    x, y = x.to(device), y.to(device)
+        
+                    out = model(x)
+        
+                    val_loss += loss_func(out, y).item()
+                
+                # Compute test error
                 for x, y in test_loader:
                     x, y = x.to(device), y.to(device)
         
@@ -213,14 +230,18 @@ def train_fno(config_yml_path):
         
                     test_loss += loss_func(out, y).item()
 
-
             train_loss /= N_train
+            val_loss /= N_val
             test_loss /= N_test
        
             scheduler.step()
         
-            train_errors_all[loop][ep] = train_loss
-            test_errors_all[loop][ep] = test_loss
+            train_errors_all[loop][ep, 0] = train_loss
+            val_errors_all[loop][ep, 0] = val_loss
+            test_errors_all[loop][ep, 0] = test_loss
+            errors[ep, 0] = train_loss
+            errors[ep, 1] = val_loss
+            errors[ep, 2] = test_loss
 
             if FLAG_save_model:
                 if ep % SAVE_AFTER == 0:
@@ -231,9 +252,10 @@ def train_fno(config_yml_path):
         
             t2 = default_timer()
         
-            print("^Train L2:", train_loss) #, "Test L2:", test_loss, "Train QoI:", train_qoi, "Test QoI:", test_qoi)
+            print("^Train L2:", train_loss, "Val L2:", val_loss, "Test L2:", test_loss)
     
             np.save(savepath + 'train_errors_all.npy', np.asarray(train_errors_all))
+            np.save(savepath + 'val_errors_all.npy', np.asarray(val_errors_all))
             np.save(savepath + 'test_errors_all.npy', np.asarray(test_errors_all))
         
         # End training loop
@@ -248,10 +270,27 @@ def train_fno(config_yml_path):
         # evaluation
         #
         ################################################################    
-        # Evaluate
-
+        # Evaluate validation set
     
         model.eval()
+        t1 = default_timer()
+        er_val_loss = 0.0
+        with torch.no_grad():
+            for x, y in val_loader:                
+                x, y = x.to(device), y.to(device)
+        
+                out = model(x)
+        
+                er_val_loss += loss_func(out, y).item()
+        
+        # Validation error
+        er_val_loss /= N_val
+
+        t2 = default_timer()
+        print("Time to evaluate", N_val, "validation samples (sec):", t2-t1)
+        print("Average relative L2 validation:", er_val_loss)
+        
+        # Evaluate test set
         t1 = default_timer()
         er_test_loss = 0.0
         state_out = torch.zeros(y_test.shape)
@@ -268,16 +307,17 @@ def train_fno(config_yml_path):
                 
                 state_out[batch_size*idx_test:batch_size*(idx_test+1), ...] = out.cpu()
         
-        # State error
+        # Test error
         er_test_loss /= N_test
 
         t2 = default_timer()
-        print("Time to evaluate", N_test, "samples (sec):", t2-t1)
+        print("Time to evaluate", N_test, "test samples (sec):", t2-t1)
         print("Average relative L2 test:", er_test_loss)   
-        # print to yaml file the Average relative L2 train and test errors
+        # print to yaml file the Average relative L2 train, validation, and test errors
         with open(savepath + 'final_errors.yaml', 'w') as f:
             yaml.dump({
-                'Average relative L2 train': float(train_errors_all[loop][-1].item()),
+                'Average relative L2 train': float(train_errors_all[loop][-1, 0]),
+                'Average relative L2 validation': float(er_val_loss),
                 'Average relative L2 test': float(er_test_loss)
             }, f)     
         # Save test errors
@@ -306,14 +346,14 @@ def train_fno(config_yml_path):
             plot_folder = savepath + "figures/"
             os.makedirs(plot_folder, exist_ok=True)
             
-            # Plot train and test errors
+            # Plot train, validation, and test errors
             plt.close()
-            plt.semilogy(errors[...,:2])
+            plt.semilogy(errors[...,:3])
             plt.grid(True, which="both")
             plt.xlim(0, epochs)
             plt.xlabel(r'Epoch')
             plt.ylabel(r'Error')
-            plt.legend(["Train", "Val"])
+            plt.legend(["Train", "Val", "Test"])
             plt.savefig(plot_folder + "epochs" + ".pdf", format='pdf')
             
             plt.close()

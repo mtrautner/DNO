@@ -1,12 +1,13 @@
 
-data_path: "data-generation/darcy/darcy_flow_2d.mat"
+data_path: "data-generation/darcy/darcy_flow_2d_coarse.mat"
 data_is_mat: True
 
 N_modes: 8
-width: 12
+width: 64
 N_train: 100
+N_val: 20
 N_test: 20
-epochs: 10
+epochs: 2
 batch_size: 25
 N_layers: 4
 save_prefix: "experiments/code_debug/"
@@ -16,6 +17,10 @@ shuffle: False
 d_in: 1
 d_out: 1
 spatial_d: 2
+
+FLAG_save_model: True
+FLAG_save_plots: False
+
 
 input_data_name: "coeff"
 output_data_name: "sol"

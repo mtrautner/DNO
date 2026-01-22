@@ -1,0 +1,31 @@
+
+data_path: "data-generation/darcy/darcy_flow_2d_coarse.mat"
+data_is_mat: True
+
+N_modes: 8
+width: 12
+N_train: 100
+N_val: 20
+N_test: 20
+epochs: 2
+batch_size: 25
+N_layers: 4
+save_prefix: "experiments/dno-exp1/"
+'USE_CUDA': False
+lr: 0.001
+shuffle: False
+d_in: 1
+d_out: 1
+spatial_d: 2
+
+input_data_name: "coeff"
+output_data_name: "sol"
+
+FLAG_save_model: True
+FLAG_save_plots: True
+
+# DNO specific parameters
+domain: Square
+DNO_layers: 1
+FNO_layers: 3
+Q_bias: False

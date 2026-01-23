@@ -25,6 +25,7 @@ This project uses conda for dependency management. To replicate the exact enviro
    conda activate <environment-name>
    ```
 
+4. One will also need to install CUDA compatibility/torchvision to make this work with a gpu. Please identify the correc CUDA version to use with your GPU resources.
 ## Running the Code
 
 The data used in the example (darcy) may be visualized and verified using data_vis.ipynb. 

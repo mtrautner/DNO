@@ -12,6 +12,12 @@
 # Create logs directory if it doesn't exist
 mkdir -p logs
 
+# Activate conda environment
+conda activate python3.12
+
+# Load cuda module
+module load cuda/11.8
+
 # Set script directory (adjust path as needed for your cluster)
 SCRIPT_DIR='/resnick/groups/astuart/trautner/DNO/experiments/fno-hyperparam-darcy'
 PROJECT_ROOT='/resnick/groups/astuart/trautner/DNO'

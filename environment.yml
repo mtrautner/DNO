@@ -3,7 +3,7 @@ channels:
   - defaults
 dependencies:
   - python=3.10
-  - pytorch==2.10
+  - pytorch
   - scipy
   - matplotlib
   - scikit-learn

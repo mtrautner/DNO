@@ -4,7 +4,7 @@
 #SBATCH --error=logs/slurm-%A_%a.err
 #SBATCH --array=0 #-161%20  # Run 20 jobs in parallel, adjust %20 to change parallelism
 #SBATCH --time=48:00:00
-#SBATCH --gres=gpu:1
+#SBATCH --gres=gpu:p100:1
 #SBATCH --partition=gpu
 #SBATCH --mem=16G
 #SBATCH --cpus-per-task=4
@@ -21,15 +21,6 @@ cd "$SCRIPT_DIR" || {
     echo "Error: Cannot change to script directory: $SCRIPT_DIR"
     exit 1
 }
-
-# Debug GPU allocation
-echo "=== GPU Debug Info ==="
-echo "SLURM_JOB_ID: $SLURM_JOB_ID"
-echo "SLURM_LOCALID: $SLURM_LOCALID"
-echo "CUDA_VISIBLE_DEVICES: $CUDA_VISIBLE_DEVICES"
-echo "GPU check:"
-nvidia-smi --list-gpus 2>/dev/null || echo "nvidia-smi failed"
-echo "======================"
 
 # Ensure CUDA is visible to Python
 export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}

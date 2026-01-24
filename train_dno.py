@@ -179,7 +179,7 @@ def train_dno(config_yml_path):
         model = my_model(modes1 = N_modes, modes2 = N_modes, width = width, FNO_layers=FNO_layers,DNO_layers=DNO_layers, s_outputspace=s_outputspace, Q_bias=Q_bias, d_in = d_in).to(device)
 
         print(model)
-        print("FNO parameter count:", count_params(model))
+        print("DNO parameter count:", count_params(model))
 
         optimizer = Adam(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
         scheduler = torch.optim.lr_scheduler.StepLR(optimizer,
@@ -404,7 +404,7 @@ def train_dno(config_yml_path):
 
                 # Plot 0: FNO Output (top left)
                 ax0 = grid_top[0].contourf(XX, YY, plot_testsort, vmin=vmin, vmax=vmax, cmap=mpl.cm.viridis)
-                grid_top[0].set_title('FNO Output', fontsize=16)
+                grid_top[0].set_title('DNO Output', fontsize=16)
                 grid_top[0].set_xlabel(r'$x_1$')
                 grid_top[0].set_ylabel(r'$x_2$')
 

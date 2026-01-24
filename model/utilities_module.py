@@ -274,8 +274,8 @@ def get_Lap_eigfunc_sq_proj_2d(x,k1,k2):
     nx_in = x.shape[-2]
     ny_in = x.shape[-1]
   
-    xx = torch.linspace(0, 1 - 1.0 / nx_in, nx_in)
-    yy = torch.linspace(0, 1 - 1.0 / ny_in, ny_in)
+    xx = torch.linspace(0, 1 - 1.0 / nx_in, nx_in, device=x.device)
+    yy = torch.linspace(0, 1 - 1.0 / ny_in, ny_in, device=x.device)
     X, Y = torch.meshgrid(xx, yy, indexing='ij')   # shape (nx_in, ny_in)
 
     x_proj = torch.zeros((batchsize, channelsize, k1, k2), device=x.device)  # shape (batch, channels, len(k1), len(k2))

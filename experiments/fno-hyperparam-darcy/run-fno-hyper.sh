@@ -13,6 +13,7 @@
 mkdir -p logs
 
 # Activate conda environment
+conda init
 conda activate python3.12
 
 # Load cuda module

@@ -1,0 +1,47 @@
+Loading cuda/11.8.0-gcc-13.2.0-hqcjtct
+  Loading requirement: libiconv/1.17-gcc-13.2.0-ntov4te
+    xz/5.4.1-gcc-13.2.0-4xkm5xo zlib-ng/2.1.3-gcc-13.2.0-jetnfwa
+    libxml2/2.10.3-gcc-13.2.0-fr6jcjz
+==========================================
+Starting experiment: fno-exp000
+Task ID: 0
+Node: hpc-24-28
+GPU: 0
+Time: Sat Jan 24 10:35:36 AM PST 2026
+==========================================
+PyTorch CUDA available: True
+Device count: 1
+Device is cuda
+######### Beginning MC loop 1/1
+x_train shape: torch.Size([800, 1, 211, 211])
+y_train shape: torch.Size([800, 1, 211, 211])
+FNO2d(
+  (fc0): Linear(in_features=3, out_features=32, bias=True)
+  (speconvs): ModuleList(
+    (0-2): 3 x SpectralConv2d()
+  )
+  (ws): ModuleList(
+    (0-2): 3 x Conv2d(32, 32, kernel_size=(1, 1), stride=(1, 1))
+  )
+  (mlp0): MLP(
+    (fc1): Linear(in_features=32, out_features=128, bias=True)
+    (fc2): Linear(in_features=128, out_features=1, bias=True)
+  )
+)
+FNO parameter count: 794081
+Epoch: 1 / 2, Time to train one epoch (sec): 11.095190
+^Train L2: 0.574310554265976 Val L2: 0.5125054659381989 Test L2: 0.5100298476219177
+Epoch: 2 / 2, Time to train one epoch (sec): 8.954109
+^Train L2: 0.43551680862903597 Val L2: 0.43588025339188113 Test L2: 0.4321634769439697
+Total time elapsed (min): 0.3357965384493582 Total epochs trained: 2
+Time to evaluate 248 validation samples (sec): 0.8803297430276871
+Average relative L2 validation: 0.43588025339188113
+Time to evaluate 200 test samples (sec): 0.7253210560884327
+Average relative L2 test: 0.4321634769439697
+######### End of all 1 MC loops
+
+==========================================
+Finished experiment: fno-exp000
+Exit code: 1
+Time: Sat Jan 24 10:36:29 AM PST 2026
+==========================================

@@ -1,0 +1,12 @@
+
+CondaError: Run 'conda init' before 'conda activate'
+
+/home/mtrautne/miniconda3/envs/python3.12/lib/python3.12/site-packages/hdf5storage/utilities.py:44: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  from pkg_resources import parse_version
+Traceback (most recent call last):
+  File "/resnick/groups/astuart/trautner/DNO/train_dno.py", line 460, in <module>
+    train_dno(config_path)
+  File "/resnick/groups/astuart/trautner/DNO/train_dno.py", line 38, in train_dno
+    domain = config['domain']  
+             ~~~~~~^^^^^^^^^^
+KeyError: 'domain'

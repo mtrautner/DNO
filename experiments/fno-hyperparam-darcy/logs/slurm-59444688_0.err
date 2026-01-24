@@ -1,0 +1,15 @@
+
+CondaError: Run 'conda init' before 'conda activate'
+
+/home/mtrautne/miniconda3/envs/python3.12/lib/python3.12/site-packages/hdf5storage/utilities.py:44: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  from pkg_resources import parse_version
+  0%|          | 0/2 [00:00<?, ?it/s] 50%|█████     | 1/2 [00:11<00:11, 11.13s/it]100%|██████████| 2/2 [00:20<00:00,  9.86s/it]100%|██████████| 2/2 [00:20<00:00, 10.05s/it]
+/home/mtrautne/miniconda3/envs/python3.12/lib/python3.12/site-packages/torch/functional.py:554: UserWarning: torch.meshgrid: in an upcoming release, it will be required to pass the indexing argument. (Triggered internally at /pytorch/aten/src/ATen/native/TensorShape.cpp:4314.)
+  return _VF.meshgrid(tensors, **kwargs)  # type: ignore[attr-defined]
+Traceback (most recent call last):
+  File "/resnick/groups/astuart/trautner/DNO/train_fno.py", line 457, in <module>
+    train_fno(config_path)
+  File "/resnick/groups/astuart/trautner/DNO/train_fno.py", line 380, in train_fno
+    er_testsort = torch.abs(plot_testsort - true_testsort).squeeze() \
+                            ~~~~~~~~~~~~~~^~~~~~~~~~~~~~~
+RuntimeError: Expected all tensors to be on the same device, but found at least two devices, cuda:0 and cpu!

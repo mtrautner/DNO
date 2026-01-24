@@ -1,0 +1,18 @@
+Loading cuda/11.8.0-gcc-13.2.0-hqcjtct
+  Loading requirement: libiconv/1.17-gcc-13.2.0-ntov4te
+    xz/5.4.1-gcc-13.2.0-4xkm5xo zlib-ng/2.1.3-gcc-13.2.0-jetnfwa
+    libxml2/2.10.3-gcc-13.2.0-fr6jcjz
+==========================================
+Starting experiment: fno-exp000
+Task ID: 0
+Node: hpc-24-28
+GPU: 0
+Time: Sat Jan 24 10:37:36 AM PST 2026
+==========================================
+PyTorch CUDA available: True
+Device count: 1
+==========================================
+Finished experiment: fno-exp000
+Exit code: 1
+Time: Sat Jan 24 10:37:43 AM PST 2026
+==========================================

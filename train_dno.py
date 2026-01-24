@@ -373,11 +373,11 @@ def train_dno(config_yml_path):
             idxs = [idx_worst, idx_Q3, idx_median, idx_Q1, idx_best]
             np.save(savepath + 'idx_min_Q1_med_Q3_max.npy', np.array(idxs))
             names = ["worst", "3rd quartile", "median", "1st quartile", "best"]
-            XX = torch.linspace(0, 1, y_test.shape[-1])
-            (YY, XX) = torch.meshgrid(XX, XX)
+            XX = torch.linspace(0, 1, y_test.shape[-1], device='cpu')
+            (YY, XX) = torch.meshgrid(XX, XX, indexing='ij')
             for i, idx in enumerate(idxs):
-                input_testsort = x_test[idx,...].squeeze()
-                true_testsort = y_test[idx,...].squeeze()
+                input_testsort = x_test[idx,...].squeeze().cpu()
+                true_testsort = y_test[idx,...].squeeze().cpu()
                 plot_testsort = state_out[idx,...].squeeze()
 
                 er_testsort = torch.abs(plot_testsort - true_testsort).squeeze() \

@@ -19,7 +19,7 @@ conda activate python3.12
 module load cuda/11.8
 
 # Set script directory (adjust path as needed for your cluster)
-SCRIPT_DIR='/resnick/groups/astuart/trautner/DNO/experiments/fno-hyperparam-darcy'
+SCRIPT_DIR='/resnick/groups/astuart/trautner/DNO/experiments/dno-hyperparam-darcy'
 PROJECT_ROOT='/resnick/groups/astuart/trautner/DNO'
 
 # Change to script directory

@@ -15,15 +15,15 @@ BASE_DIR = Path(__file__).parent
 
 # Template config based on code_debug/config.yml
 BASE_CONFIG = {
-    'data_path': "data-generation/darcy/darcy_flow_2d.mat",
+    'data_path': "data-generation/darcy/darcy_flow_2d_coarse2.mat",
     'data_is_mat': True,
     'N_modes': 8,
     'width': 12,
-    'N_train': 100,
-    'N_val': 20,
-    'N_test': 20,
-    'epochs': 2,
-    'batch_size': 25,
+    'N_train': 800,
+    'N_val': 248,
+    'N_test': 200,
+    'epochs': 100, # Default, will be overridden by hyperparams
+    'batch_size': 25, # Default, will be overridden by hyperparams
     'save_prefix': "experiments/dno-exp1/",
     'USE_CUDA': False,
     'lr': 0.001,
@@ -48,7 +48,7 @@ BASE_CONFIG = {
 # Hyperparameter search space
 HYPERPARAMS = {
     'N_modes': [8, 12],
-    'width': [64, 96, 128],
+    'width': [32, 64, 96],
     'FNO_layers': [2, 3, 4],
     'epochs': [100, 200, 300],
     'batch_size': [15, 25, 50]

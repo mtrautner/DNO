@@ -26,6 +26,9 @@ This project uses conda for dependency management. To replicate the exact enviro
    ```
 
 4. One will also need to install CUDA compatibility/torchvision to make this work with a gpu. Please identify the correc CUDA version to use with your GPU resources.
+You will need to install pytorch separately for this, posssibly before using the environment.yml. 
+try: pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+
 ## Running the Code
 
 The data used in the example (darcy) may be visualized and verified using data_vis.ipynb. 

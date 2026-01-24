@@ -15,11 +15,11 @@ BASE_DIR = Path(__file__).parent
 
 # Template config based on code_debug/config.yml
 BASE_CONFIG = {
-    'data_path': "data-generation/darcy/darcy_flow_2d.mat",
+    'data_path': "data-generation/darcy/darcy_flow_2d_coarse2.mat",
     'data_is_mat': True,
     'N_modes': 12,  # Default, will be overridden by hyperparams
     'width': 64,  # Default, will be overridden by hyperparams
-    'N_train': 1600,
+    'N_train': 800,
     'N_val': 248,
     'N_test': 200,
     'epochs': 100, # Default, will be overridden by hyperparams
@@ -41,7 +41,7 @@ BASE_CONFIG = {
 # Hyperparameter search space
 HYPERPARAMS = {
     'N_modes': [8, 12],
-    'width': [64, 96, 128],
+    'width': [32, 64, 96],
     'N_layers': [3, 4, 5],
     'epochs': [100, 200, 300],
     'batch_size': [15, 25, 50]

@@ -254,7 +254,8 @@ def train_dno(config_yml_path):
                     torch.save(optimizer_dict, savepath + 'optimizer_dict' + '.pt')
         
             t2 = default_timer()
-        
+            
+            print("Epoch: %d / %d, Time to train one epoch (sec): %f" % (ep+1, epochs, t2-t1))
             print("^Train L2:", train_loss, "Val L2:", val_loss, "Test L2:", test_loss)
     
             np.save(savepath + 'train_errors_all.npy', np.asarray(train_errors_all))
@@ -321,7 +322,9 @@ def train_dno(config_yml_path):
             yaml.dump({
                 'Average relative L2 train': float(train_errors_all[loop][-1, 0]),
                 'Average relative L2 validation': float(er_val_loss),
-                'Average relative L2 test': float(er_test_loss)
+                'Average relative L2 test': float(er_test_loss),
+                'Total train time (min)': (t2-t0)/60,
+                'Model parameters': count_params(model),
             }, f)     
         # Save test errors
         errors_test_list.append(errors_test.numpy())

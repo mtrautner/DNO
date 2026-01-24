@@ -1,8 +1,8 @@
-data_path: data-generation/darcy/darcy_flow_2d.mat
+data_path: data-generation/darcy/darcy_flow_2d_coarse2.mat
 data_is_mat: true
 N_modes: 12
-width: 128
-N_train: 1600
+width: 96
+N_train: 800
 N_val: 248
 N_test: 200
 epochs: 300

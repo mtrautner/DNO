@@ -32,7 +32,7 @@ cd "$SCRIPT_DIR" || {
 export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}
 
 # Find all experiment directories and sort them
-EXPERIMENTS=($(ls -d fno-exp*/ 2>/dev/null | sort | sed 's|/$||'))
+EXPERIMENTS=($(ls -d dno-exp*/ 2>/dev/null | sort | sed 's|/$||'))
 
 # Check if we have any experiments
 if [ ${#EXPERIMENTS[@]} -eq 0 ]; then

@@ -42,6 +42,9 @@ wheels/
 # Jupyter Notebook
 .ipynb_checkpoints
 
+# Pytorch
+.pt
+
 # Environment
 .env
 .venv

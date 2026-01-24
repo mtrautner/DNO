@@ -16,6 +16,25 @@
 
 # Ignore log files
 *.log
+logs/
+*.err
+*.out
+
+# Experiment outputs
+experiments/*/fno-exp*/model_dict.pt
+experiments/*/fno-exp*/optimizer_dict.pt
+experiments/*/fno-exp*/test_errors_all.*
+experiments/*/fno-exp*/train_errors_all.*
+experiments/*/fno-exp*/val_errors_all.*
+experiments/*/fno-exp*/idx_min_Q1_med_Q3_max.npy
+experiments/*/fno-exp*/final_errors.yaml
+experiments/*/dno-exp*/model_dict.pt
+experiments/*/dno-exp*/optimizer_dict.pt
+experiments/*/dno-exp*/test_errors_all.*
+experiments/*/dno-exp*/train_errors_all.*
+experiments/*/dno-exp*/val_errors_all.*
+experiments/*/dno-exp*/idx_min_Q1_med_Q3_max.npy
+experiments/*/dno-exp*/final_errors.yaml
 
 # Python
 __pycache__/

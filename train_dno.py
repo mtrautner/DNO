@@ -35,7 +35,6 @@ def train_dno(config_yml_path):
     assert spatial_d == 2, "This code is currently set up for 2D problems only."
 
     # DNO params
-    domain = config['domain']  
     DNO_layers = config['DNO_layers']
     FNO_layers = config['FNO_layers']
     Q_bias = config['Q_bias']

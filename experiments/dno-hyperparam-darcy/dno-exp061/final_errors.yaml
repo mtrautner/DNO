@@ -1,0 +1,5 @@
+Average relative L2 test: 0.019453943967819215
+Average relative L2 train: 0.010710793547332287
+Average relative L2 validation: 0.018504563719034195
+Model parameters: 7146560
+Total train time (min): 798.974722623732

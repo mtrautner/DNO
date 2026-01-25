@@ -95,7 +95,6 @@ def generate_configs(hyperparams, base_config, experiment_type='fno'):
         # Add experiment-specific parameters
         if experiment_type == 'dno':
             config['domain'] = 'Square'
-            config['DNO_layers'] = combination[param_names.index('DNO_layers')] if 'DNO_layers' in param_names else 4
             config['FNO_layers'] = combination[param_names.index('FNO_layers')] if 'FNO_layers' in param_names else 0
             config['Q_bias'] = False
         else:  # FNO

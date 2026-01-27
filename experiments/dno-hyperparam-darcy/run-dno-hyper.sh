@@ -2,7 +2,7 @@
 #SBATCH --job-name=dno-hyperparam
 #SBATCH --output=logs/slurm-%A_%a.out
 #SBATCH --error=logs/slurm-%A_%a.err
-#SBATCH --array=0-161%20  # Run 20 jobs in parallel, adjust %20 to change parallelism
+#SBATCH --array=1-161%20  # Run 20 jobs in parallel, adjust %20 to change parallelism
 #SBATCH --time=48:00:00
 #SBATCH --gres=gpu:p100:1
 #SBATCH --partition=gpu

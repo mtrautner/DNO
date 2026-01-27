@@ -2,12 +2,12 @@
 data_path: "data-generation/darcy/darcy_flow_2d_coarse.mat"
 data_is_mat: True
 
-N_modes: 8
-width: 12
+N_modes: 12
+width: 64
 N_train: 100
 N_val: 20
 N_test: 20
-epochs: 2
+epochs: 10
 batch_size: 25
 N_layers: 4
 save_prefix: "experiments/dno-exp1/"

@@ -70,3 +70,6 @@ venv/
 .idea/
 *.swp
 *.swo
+
+# data
+*.h5

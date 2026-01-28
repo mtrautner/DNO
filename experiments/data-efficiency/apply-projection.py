@@ -13,12 +13,13 @@ from pathlib import Path
 from glob import glob
 from scipy.io import loadmat
 from tqdm import tqdm
+import pdb
 
 # Add parent directory to path to import model
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from model.fno import FNO2d
-from model.utilities_module import LpLoss, get_Lap_eigfunc_sq_proj_2d
+from model.utilities_module import LpLoss, get_Lap_eigfunc_sq_proj_2d, Lap_eigfunc_sum_sq_2d
 from torch.utils.data import TensorDataset, DataLoader
 
 
@@ -144,12 +145,13 @@ def evaluate_projection_error(model, x_test, y_test, K, device, batch_size=32):
             # Project both true and predicted solutions onto eigenfunctions
             # get_Lap_eigfunc_sq_proj_2d returns (batch, channels, k1, k2)
             y_pred_proj = get_Lap_eigfunc_sq_proj_2d(y_pred, K, K)
+            y_pred = Lap_eigfunc_sum_sq_2d(y_pred_proj, y_pred.shape[-2:])
             
             # Compute relative L2 error in projection space
             # Flatten the projection coefficients
             batch_size_batch = y_true.shape[0]
             y_true_flat = y_true.reshape(batch_size_batch, -1)
-            y_pred_flat = y_pred_proj.reshape(batch_size_batch, -1)
+            y_pred_flat = y_pred.reshape(batch_size_batch, -1)
 
             error = loss(y_pred_flat, y_true_flat)
             total_error += error.item()

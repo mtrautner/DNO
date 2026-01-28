@@ -1,1 +1,4 @@
-[]
+- experiment: fno-exp000
+  N_train: 10
+  K: 12
+  projection_error: 0.2599323576688766

@@ -13,7 +13,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).parent
 
 # Training data counts to test
-N_TRAIN_VALUES = [10, 25, 50, 110, 225, 450, 900, 1800]
+N_TRAIN_VALUES = [10, 25, 50, 110, 225, 450, 900, 1600]
 
 # Paths to template configs
 FNO_TEMPLATE = BASE_DIR / 'config-fno.yml'

@@ -78,6 +78,8 @@ def load_test_data(config, device):
     output_data_name = config['output_data_name']
     N_test = int(config['N_test'])
 
+    # Allow script to find the data in the data-generation directory
+    data_path = Path(__file__).parent.parent.parent / data_path
     
     # Load data
     if data_is_mat:

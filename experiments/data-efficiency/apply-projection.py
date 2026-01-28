@@ -204,8 +204,8 @@ def main():
             model.load_state_dict(state_dict)
             
             # Get K (number of eigenfunctions) - use N_modes from config
-            K = int(config['N_modes'])
-            print(f"Using K={K} eigenfunctions (from N_modes)")
+            K = 25
+            print(f"Using K={K} eigenfunctions")
             
             # Evaluate projection error
             batch_size = int(config.get('batch_size', 32))
@@ -239,7 +239,7 @@ def main():
         print(f"{r['experiment']:<20} {r['N_train']:<10} {r['K']:<5} {r['projection_error']:<20.6f}")
     
     # Save results to file
-    results_file = base_dir / 'projection_errors.yaml'
+    results_file = base_dir / 'projection_errors_K={K}.yaml'
     with open(results_file, 'w') as f:
         yaml.dump(results, f, default_flow_style=False, sort_keys=False)
     print(f"\nResults saved to: {results_file}")

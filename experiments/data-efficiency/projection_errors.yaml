@@ -1,4 +1,32 @@
 - experiment: fno-exp000
   N_train: 10
   K: 12
-  projection_error: 0.2599323576688766
+  projection_error: 0.2599324655532837
+- experiment: fno-exp001
+  N_train: 25
+  K: 12
+  projection_error: 0.14756049543619157
+- experiment: fno-exp002
+  N_train: 50
+  K: 12
+  projection_error: 0.13823507398366927
+- experiment: fno-exp003
+  N_train: 110
+  K: 12
+  projection_error: 0.07345025271177291
+- experiment: fno-exp004
+  N_train: 225
+  K: 12
+  projection_error: 0.047759002447128295
+- experiment: fno-exp005
+  N_train: 450
+  K: 12
+  projection_error: 0.021924911849200725
+- experiment: fno-exp006
+  N_train: 900
+  K: 12
+  projection_error: 0.01725006405264139
+- experiment: fno-exp007
+  N_train: 1600
+  K: 12
+  projection_error: 0.01326420396566391

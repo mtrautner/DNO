@@ -3,7 +3,7 @@
 #SBATCH --output=logs/slurm-apply-projection-%j.out
 #SBATCH --error=logs/slurm-apply-projection-%j.err
 #SBATCH --time=0:30:00
-#SBATCH --partition=cpu
+#SBATCH --partition=expansion
 #SBATCH --mem=16G
 #SBATCH --cpus-per-task=4
 

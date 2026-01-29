@@ -58,14 +58,14 @@ with h5py.File(h5_file, 'r') as f_in:
     with h5py.File(output_file, 'w') as f_out:
         f_out.create_dataset('particles', data=particles_subset, dtype=particles_subset.dtype)
         f_out.create_dataset('force', data=force_subset, dtype=force_subset.dtype)
-        
-        for key, data in datasets_to_copy.items():
-            f_out.create_dataset(key, data=data, dtype=data.dtype)
-        
+        f_out.create_dataset('t', data=t_subset, dtype=t_subset.dtype)
+        f_out.create_dataset('velocity', data=velocity_subset, dtype=velocity_subset.dtype)
+
         print(f"\nSaved datasets: {list(f_out.keys())}")
         print("\nDataset shapes in output file:")
         for key in f_out.keys():
             print(f"  {key}: {f_out[key].shape}")
+
 
 print(f"\nExtraction complete! Output saved to: {output_file}")
 

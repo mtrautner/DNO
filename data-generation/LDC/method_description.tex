@@ -1,0 +1,249 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{bm}
+
+\geometry{margin=1in}
+
+\title{Numerical Method for Lid-Driven Cavity Flow}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section{Problem Setup}
+
+The lid-driven cavity flow is a classical benchmark problem in computational fluid dynamics. The problem consists of a square domain $\Omega = [0,1] \times [0,1]$ filled with an incompressible Newtonian fluid. The top wall (at $y=1$) moves with a constant velocity $U_{\text{lid}}$ in the $x$-direction, while the other three walls are stationary.
+
+\subsection{Governing Equations}
+
+The flow is governed by the incompressible Navier-Stokes equations:
+\begin{align}
+\rho \left( \frac{\partial \mathbf{u}}{\partial t} + (\mathbf{u} \cdot \nabla) \mathbf{u} \right) &= -\nabla p + \mu \nabla^2 \mathbf{u} + \mathbf{f}, \label{eq:momentum} \\
+\nabla \cdot \mathbf{u} &= 0, \label{eq:continuity}
+\end{align}
+where:
+\begin{itemize}
+    \item $\mathbf{u} = (u, v)$ is the velocity vector field
+    \item $p$ is the pressure field
+    \item $\rho$ is the fluid density (assumed constant)
+    \item $\mu$ is the dynamic viscosity
+    \item $\mathbf{f}$ is the body force (zero in this problem)
+    \item $\nu = \mu/\rho$ is the kinematic viscosity
+\end{itemize}
+
+The Reynolds number is defined as:
+\begin{equation}
+\text{Re} = \frac{U_{\text{lid}} L}{\nu} = \frac{U_{\text{lid}}}{\nu},
+\end{equation}
+where $L=1$ is the characteristic length of the cavity.
+
+\subsection{Boundary Conditions}
+
+The boundary conditions are:
+\begin{align}
+\mathbf{u}(x, 1, t) &= (U_{\text{lid}}, 0) \quad \text{(top wall)}, \\
+\mathbf{u}(x, 0, t) &= (0, 0) \quad \text{(bottom wall)}, \\
+\mathbf{u}(0, y, t) &= (0, 0) \quad \text{(left wall)}, \\
+\mathbf{u}(1, y, t) &= (0, 0) \quad \text{(right wall)}.
+\end{align}
+
+No explicit boundary conditions are required for pressure, as it is determined up to an additive constant and natural boundary conditions are automatically satisfied through the weak formulation.
+
+\section{Numerical Method: Chorin Projection Method}
+
+The Chorin projection method (also known as the fractional-step method) is used to decouple the velocity and pressure fields. This method splits each time step into three sub-steps:
+
+\subsection{Time Discretization}
+
+Given the velocity $\mathbf{u}^n$ and pressure $p^n$ at time $t^n$, we compute $\mathbf{u}^{n+1}$ and $p^{n+1}$ at time $t^{n+1} = t^n + \Delta t$ using the following three steps:
+
+\subsubsection{Step 1: Tentative Velocity (Momentum Equation without Pressure)}
+
+Solve for the tentative velocity $\mathbf{u}^*$:
+\begin{equation}
+\frac{\mathbf{u}^* - \mathbf{u}^n}{\Delta t} + (\mathbf{u}^n \cdot \nabla) \mathbf{u}^* - \nu \nabla^2 \mathbf{u}^* = 0. \label{eq:tentative}
+\end{equation}
+
+This is a semi-implicit discretization where:
+\begin{itemize}
+    \item The time derivative uses backward Euler: $(\mathbf{u}^* - \mathbf{u}^n)/\Delta t$
+    \item The convection term is linearized using the previous velocity: $(\mathbf{u}^n \cdot \nabla) \mathbf{u}^*$
+    \item The diffusion term is treated implicitly: $\nu \nabla^2 \mathbf{u}^*$
+    \item Pressure is omitted at this stage
+\end{itemize}
+
+The weak form of equation~\eqref{eq:tentative} is: find $\mathbf{u}^* \in V$ such that
+\begin{equation}
+\int_{\Omega} \rho \frac{\mathbf{u}^* - \mathbf{u}^n}{\Delta t} \cdot \mathbf{v} \, d\mathbf{x} + \int_{\Omega} \rho (\mathbf{u}^n \cdot \nabla \mathbf{u}^*) \cdot \mathbf{v} \, d\mathbf{x} + \int_{\Omega} \mu \nabla \mathbf{u}^* : \nabla \mathbf{v} \, d\mathbf{x} = 0,
+\end{equation}
+for all test functions $\mathbf{v} \in V$, where $V$ is the velocity function space.
+
+\subsubsection{Step 2: Pressure Poisson Equation}
+
+The tentative velocity $\mathbf{u}^*$ is generally not divergence-free. To enforce the incompressibility constraint, we solve a pressure Poisson equation:
+\begin{equation}
+\nabla^2 p^{n+1} = \frac{\rho}{\Delta t} \nabla \cdot \mathbf{u}^*. \label{eq:pressure}
+\end{equation}
+
+This equation is derived by taking the divergence of the momentum equation and using the continuity constraint. The weak form is: find $p^{n+1} \in Q$ such that
+\begin{equation}
+\int_{\Omega} \nabla p^{n+1} \cdot \nabla q \, d\mathbf{x} = -\int_{\Omega} \frac{\rho}{\Delta t} (\nabla \cdot \mathbf{u}^*) q \, d\mathbf{x},
+\end{equation}
+for all test functions $q \in Q$, where $Q$ is the pressure function space.
+
+\subsubsection{Step 3: Velocity Correction (Projection Step)}
+
+The final velocity is obtained by correcting the tentative velocity using the pressure gradient:
+\begin{equation}
+\mathbf{u}^{n+1} = \mathbf{u}^* - \frac{\Delta t}{\rho} \nabla (p^{n+1} - p^n). \label{eq:correction}
+\end{equation}
+
+This correction ensures that $\mathbf{u}^{n+1}$ is divergence-free (up to discretization error). The weak form is: find $\mathbf{u}^{n+1} \in V$ such that
+\begin{equation}
+\int_{\Omega} \rho \mathbf{u}^{n+1} \cdot \mathbf{v} \, d\mathbf{x} = \int_{\Omega} \rho \mathbf{u}^* \cdot \mathbf{v} \, d\mathbf{x} - \int_{\Omega} \Delta t \nabla (p^{n+1} - p^n) \cdot \mathbf{v} \, d\mathbf{x},
+\end{equation}
+for all test functions $\mathbf{v} \in V$.
+
+\section{Finite Element Discretization}
+
+\subsection{Function Spaces}
+
+The domain $\Omega$ is discretized using a triangular mesh. We use Taylor-Hood elements (also known as $P_2$-$P_1$ elements):
+\begin{itemize}
+    \item \textbf{Velocity space $V$}: Continuous piecewise quadratic polynomials ($P_2$) for each component of the velocity vector
+    \item \textbf{Pressure space $Q$}: Continuous piecewise linear polynomials ($P_1$)
+\end{itemize}
+
+This choice satisfies the inf-sup (Ladyzhenskaya-Babuška-Brezzi) condition, which is necessary for stability of mixed finite element methods for incompressible flow.
+
+\subsection{Spatial Discretization}
+
+The weak forms are discretized using the finite element method. The velocity and pressure fields are approximated as:
+\begin{align}
+\mathbf{u}(\mathbf{x}, t) &\approx \sum_{i=1}^{N_u} \mathbf{u}_i(t) \boldsymbol{\phi}_i(\mathbf{x}), \\
+p(\mathbf{x}, t) &\approx \sum_{j=1}^{N_p} p_j(t) \psi_j(\mathbf{x}),
+\end{align}
+where $\{\boldsymbol{\phi}_i\}$ and $\{\psi_j\}$ are basis functions for the velocity and pressure spaces, respectively.
+
+\subsection{Matrix Assembly}
+
+The discretized equations lead to linear systems of the form:
+\begin{align}
+A_1 \mathbf{u}^* &= \mathbf{b}_1 \quad \text{(Step 1)}, \\
+A_2 \mathbf{p}^{n+1} &= \mathbf{b}_2 \quad \text{(Step 2)}, \\
+A_3 \mathbf{u}^{n+1} &= \mathbf{b}_3 \quad \text{(Step 3)},
+\end{align}
+where $A_1$, $A_2$, and $A_3$ are stiffness matrices, and $\mathbf{b}_1$, $\mathbf{b}_2$, and $\mathbf{b}_3$ are load vectors.
+
+\subsubsection{Step 1 Matrix}
+The matrix $A_1$ is assembled from:
+\begin{equation}
+A_1 = \frac{\rho}{\Delta t} M + \rho C(\mathbf{u}^n) + \mu K,
+\end{equation}
+where:
+\begin{itemize}
+    \item $M$ is the mass matrix: $M_{ij} = \int_{\Omega} \boldsymbol{\phi}_i \cdot \boldsymbol{\phi}_j \, d\mathbf{x}$
+    \item $C(\mathbf{u}^n)$ is the convection matrix: $C_{ij} = \int_{\Omega} (\mathbf{u}^n \cdot \nabla \boldsymbol{\phi}_j) \cdot \boldsymbol{\phi}_i \, d\mathbf{x}$
+    \item $K$ is the stiffness matrix: $K_{ij} = \int_{\Omega} \nabla \boldsymbol{\phi}_i : \nabla \boldsymbol{\phi}_j \, d\mathbf{x}$
+\end{itemize}
+
+\subsubsection{Step 2 Matrix}
+The matrix $A_2$ is the Laplacian matrix:
+\begin{equation}
+A_2 = L, \quad \text{where } L_{ij} = \int_{\Omega} \nabla \psi_i \cdot \nabla \psi_j \, d\mathbf{x}.
+\end{equation}
+
+\subsubsection{Step 3 Matrix}
+The matrix $A_3$ is the mass matrix:
+\begin{equation}
+A_3 = \rho M.
+\end{equation}
+
+\section{Boundary Condition Enforcement}
+
+Boundary conditions are enforced using the lifting technique:
+\begin{enumerate}
+    \item \textbf{Apply lifting}: Modify the right-hand side vector to account for boundary conditions:
+    \begin{equation}
+        \mathbf{b} \leftarrow \mathbf{b} - A \mathbf{g},
+    \end{equation}
+    where $\mathbf{g}$ contains the boundary values.
+    \item \textbf{Set boundary values}: Directly set the boundary degrees of freedom in the solution vector to their prescribed values.
+\end{enumerate}
+
+This is done for Steps 1 and 3 (velocity steps), while Step 2 (pressure) uses natural boundary conditions that are automatically satisfied.
+
+\section{Implementation Details}
+
+\subsection{Optimization Strategy}
+
+To improve computational efficiency:
+\begin{itemize}
+    \item The matrices $A_1$, $A_2$, and $A_3$ are assembled once before the time loop, as their structure remains constant
+    \item Only the right-hand side vectors $\mathbf{b}_1$, $\mathbf{b}_2$, and $\mathbf{b}_3$ are reassembled at each time step
+    \item Direct solvers (LU factorization) are used for all three steps, providing fast and accurate solutions
+\end{itemize}
+
+\subsection{Time Stepping Algorithm}
+
+The complete algorithm for one time step is:
+
+\begin{enumerate}
+    \item \textbf{Assemble RHS for Step 1}: Compute $\mathbf{b}_1$ from $\mathbf{u}^n$
+    \item \textbf{Apply boundary conditions}: Use lifting and set boundary values
+    \item \textbf{Solve for tentative velocity}: $A_1 \mathbf{u}^* = \mathbf{b}_1$
+    \item \textbf{Enforce boundary conditions on $\mathbf{u}^*$}
+    \item \textbf{Assemble RHS for Step 2}: Compute $\mathbf{b}_2$ from $\mathbf{u}^*$
+    \item \textbf{Solve for pressure}: $A_2 \mathbf{p}^{n+1} = \mathbf{b}_2$
+    \item \textbf{Assemble RHS for Step 3}: Compute $\mathbf{b}_3$ from $\mathbf{u}^*$ and $p^{n+1}$
+    \item \textbf{Apply boundary conditions}: Use lifting and set boundary values
+    \item \textbf{Solve for corrected velocity}: $A_3 \mathbf{u}^{n+1} = \mathbf{b}_3$
+    \item \textbf{Enforce boundary conditions on $\mathbf{u}^{n+1}$}
+    \item \textbf{Update}: Set $\mathbf{u}^n \leftarrow \mathbf{u}^{n+1}$ and $p^n \leftarrow p^{n+1}$
+\end{enumerate}
+
+\subsection{Initial Conditions}
+
+The simulation typically starts from rest:
+\begin{align}
+\mathbf{u}(\mathbf{x}, 0) &= \mathbf{0}, \\
+p(\mathbf{x}, 0) &= 0.
+\end{align}
+
+Alternatively, random or vortex-like initial conditions can be specified to study transient behavior.
+
+\section{Stability and Accuracy}
+
+\subsection{Time Step Selection}
+
+The time step $\Delta t$ must satisfy the CFL (Courant-Friedrichs-Lewy) condition for stability:
+\begin{equation}
+\text{CFL} = \frac{U_{\max} \Delta t}{h} < 1,
+\end{equation}
+where $U_{\max}$ is the maximum velocity magnitude and $h$ is the mesh size. In practice, smaller time steps (e.g., $\text{CFL} \approx 0.1-0.5$) are used for accuracy.
+
+\subsection{Convergence}
+
+The method is first-order accurate in time due to the backward Euler discretization. The spatial accuracy depends on the polynomial degree of the finite elements ($P_2$ for velocity, $P_1$ for pressure).
+
+\section{Summary}
+
+The lid-driven cavity flow problem is solved using:
+\begin{itemize}
+    \item Chorin projection method for decoupling velocity and pressure
+    \item Taylor-Hood ($P_2$-$P_1$) finite elements for spatial discretization
+    \item Semi-implicit time stepping with backward Euler
+    \item Direct LU solvers for efficiency
+    \item Proper boundary condition enforcement using lifting
+\end{itemize}
+
+This method provides a stable and efficient approach for solving incompressible Navier-Stokes equations, particularly suitable for moderate Reynolds numbers.
+
+\end{document}

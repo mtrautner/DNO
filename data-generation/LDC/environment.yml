@@ -1,0 +1,16 @@
+name: ldc_fenicsx
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  # Let FEniCSx determine compatible Python version
+  - fenics-dolfinx
+  # Additional packages (conda will resolve compatible versions)
+  - numpy
+  - scipy
+  - matplotlib
+  - tqdm
+  - jupyter
+  - ipykernel
+  - pip
+  - mpi4py

@@ -69,5 +69,4 @@ with h5py.File(h5_file, 'r') as f_in:
 
 print(f"\nExtraction complete! Output saved to: {output_file}")
 
-# Enter debugger to examine results
-pdb.set_trace()
+

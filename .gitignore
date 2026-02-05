@@ -73,3 +73,5 @@ venv/
 
 # data
 *.h5
+*.npz
+

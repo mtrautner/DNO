@@ -2,12 +2,12 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import pdb
-from .shared import SpectralConv2d, projector2d, get_grid2d, _get_act, MLP, DirichletSquareLayer2d
+from .shared import SpectralConv2d, projector2d, get_grid2d, _get_act, MLP, DirichletSquareLayer2d, DirichletCircleLayer2d
 
 
 class DNO2d(nn.Module):
     """
-    Fourier Neural Operator for mapping functions to functions
+    Dirichlet Neural Operator for mapping functions to functions
     """
     def __init__(self,
                  modes1=12,
@@ -22,7 +22,10 @@ class DNO2d(nn.Module):
                  DNO_layers=4,
                  FNO_layers=0,
                  get_grid=True,
-                 Q_bias=False
+                 Q_bias=False,
+                 domain='Square',
+                 circle_radius=0.5,
+                 circle_extent=0.5,
                  ):
         """
         modes1, modes2  (int): Fourier mode truncation levels
@@ -35,6 +38,9 @@ class DNO2d(nn.Module):
         act             (str): Activation function = tanh, relu, gelu, elu, or leakyrelu
         n_layers        (int): Number of Fourier Layers, by default 4
         get_grid        (bool): Whether or not append grid coordinate as a feature for the input
+        domain          (str): 'Square' or 'Circle' — Dirichlet Laplacian eigenbasis (square vs disk)
+        circle_radius   (float): disk radius when domain='Circle'
+        circle_extent   (float): half-width of grid [-extent, extent]^2 when domain='Circle'
         """
         super(DNO2d, self).__init__()
 
@@ -51,7 +57,10 @@ class DNO2d(nn.Module):
         self.FNO_layers = FNO_layers
         self.get_grid = get_grid
         self.Q_bias = Q_bias
-        
+        self.domain = str(domain).strip().lower().capitalize()
+        if self.domain not in ('Square', 'Circle'):
+            raise ValueError(f"domain must be 'Square' or 'Circle', got {domain!r}")
+
         self.set_outputspace_resolution(s_outputspace)
 
         self.fc0 = nn.Linear((self.d_in + self.d_physical if get_grid else self.d_in), self.width)
@@ -70,18 +79,29 @@ class DNO2d(nn.Module):
             nn.Conv2d(self.width, self.width, 1)
                 for _ in range(self.DNO_layers)]
             )
-        
-        self.Lap_layers = nn.ModuleList([
-            DirichletSquareLayer2d(self.width, self.width,self.modes1, self.modes2)
+
+        if self.domain == 'Square':
+            self.Lap_layers = nn.ModuleList([
+                DirichletSquareLayer2d(self.width, self.width, self.modes1, self.modes2)
                 for _ in range(self.DNO_layers)]
             )
+        elif self.domain == 'Circle':
+            self.Lap_layers = nn.ModuleList([
+                DirichletCircleLayer2d(
+                    self.width, self.width, self.modes1, self.modes2,
+                    radius=circle_radius, extent=circle_extent
+                )
+                for _ in range(self.DNO_layers)]
+            )
+        else: 
+            raise ValueError(f"Domains other than 'Square' or 'Circle' are not supported, got {self.domain!r}")
 
         if self.Q_bias:
             self.mlp0 = MLP(self.width, self.width_final, self.d_out, act)
         else:
             self.mlp0 = MLP(self.width, self.width_final, self.d_out, act, bias=False)
 
-    def forward(self, x):
+    def forward(self, x, colloc_xy=None, weights=None):
         """
         Input shape (of x):     (batch, channels_in, nx_in, ny_in)
         Output shape:           (batch, channels_out, nx_out, ny_out)
@@ -126,11 +146,11 @@ class DNO2d(nn.Module):
 
         for idx_layer, (Lap_layer, w) in enumerate(zip(self.Lap_layers, self.ws_Lap)):
             if idx_layer != self.DNO_layers - 1:
-                x = w(x) + Lap_layer(x)
+                x = w(x) + Lap_layer(x, colloc_xy=colloc_xy, weights=weights)
                 x = self.act(x)
             else:
                 # Use current resolution (after FNO if present, otherwise original input resolution)
-                x = Lap_layer(x, s = current_res)
+                x = Lap_layer(x, s = current_res, colloc_xy=colloc_xy, weights=weights)
                 x = self.act(x)
 
         # Final projection layer

@@ -1,0 +1,25 @@
+data_path: "data-generation/helmholtz/helmholtz_small.npz"
+data_is_mat: False
+data_is_npz: True
+N_modes: 8
+width: 64
+N_train: 200
+N_val: 20
+N_test: 20
+epochs: 10
+batch_size: 25
+N_layers: 4
+save_prefix: "experiments/helmholtz-fno1/"
+'USE_CUDA': False
+lr: 0.001
+shuffle: False
+d_in: 2
+d_out: 1
+spatial_d: 2
+
+FLAG_save_model: True
+FLAG_save_plots: False
+
+
+input_data_name: "coeffs_and_bcs"
+output_data_name: "sols"

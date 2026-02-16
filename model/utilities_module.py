@@ -4,6 +4,7 @@
 Adapted from: https://github.com/zongyi-li/fourier_neural_operator/blob/master/utilities3.py
 """
 
+import hashlib
 import torch
 import operator
 from functools import reduce
@@ -157,7 +158,7 @@ class LpLoss(object):
     """
     loss function with rel/abs Lp norm loss
     """
-    def __init__(self, d=2, p=2, size_average=True, reduction=True, eps=1e-6):
+    def __init__(self, d=2, p=2, size_average=True, reduction=True, eps=1e-6, weights = None):
         super(LpLoss, self).__init__()
 
         if not (d > 0 and p > 0):
@@ -168,14 +169,19 @@ class LpLoss(object):
         self.reduction = reduction
         self.size_average = size_average
         self.eps =eps
+        self.weights = weights
 
     def abs(self, x, y):
         num_examples = x.size()[0]
 
-        #Assume uniform mesh
-        h = 1.0 / (x.size()[-1] - 1.0)
+        if self.weights is not None:
+            all_norms = (self.weights**(1/self.p))*torch.norm(x.view(num_examples,-1) - y.view(num_examples,-1), self.p, 1)
+        
+        else: 
+            #Assume uniform mesh
+            h = 1.0 / (x.size()[-1] - 1.0)
 
-        all_norms = (h**(self.d/self.p))*torch.norm(x.view(num_examples,-1) - y.view(num_examples,-1), self.p, 1)
+            all_norms = (h**(self.d/self.p))*torch.norm(x.view(num_examples,-1) - y.view(num_examples,-1), self.p, 1)
 
         if self.reduction:
             if self.size_average:
@@ -190,6 +196,41 @@ class LpLoss(object):
 
         diff_norms = torch.norm(x.reshape(num_examples,-1) - y.reshape(num_examples,-1), self.p, 1)
         y_norms = torch.norm(y.reshape(num_examples,-1), self.p, 1)
+        y_norms += self.eps     # prevent divide by zero
+
+        if self.reduction:
+            if self.size_average:
+                return torch.mean(diff_norms/y_norms)
+            else:
+                return torch.sum(diff_norms/y_norms)
+
+        return diff_norms/y_norms
+
+    def __call__(self, x, y):
+        return self.rel(x, y)
+
+
+class LpLossMasked(object):
+    """
+    Relative Lp loss computed only over positions where mask > 0.
+    mask: (1, H, W) or (H, W), same device as x, y. Used for e.g. circle domain.
+    """
+    def __init__(self, mask, p=2, size_average=True, reduction=True, eps=1e-6):
+        super(LpLossMasked, self).__init__()
+        self.mask = mask.unsqueeze(0).unsqueeze(0)
+        self.p = p
+        self.reduction = reduction
+        self.size_average = size_average
+        self.eps = eps
+
+    def rel(self, x, y):
+        x_masked = x * self.mask
+        y_masked = y * self.mask
+
+        num_examples = x.size()[0]
+        
+        diff_norms = torch.norm(x_masked.reshape(num_examples,-1) - y_masked.reshape(num_examples,-1), self.p, 1)
+        y_norms = torch.norm(y_masked.reshape(num_examples,-1), self.p, 1)
         y_norms += self.eps     # prevent divide by zero
 
         if self.reduction:
@@ -327,4 +368,197 @@ def Lap_eigfunc_sum_sq_2d(x, out_ft):
     # Result: (batch, channels, nx_out, ny_out)
     x_out = torch.einsum('bcki,kixy->bcxy', x, phi)
     
+    return x_out
+
+
+# -----------------------------------------------------------------------------
+# Dirichlet Laplacian eigenfunctions on the disk (circle)
+# -----------------------------------------------------------------------------
+# Eigenfunctions: u_{n,k}^{(c)}(r,θ) = C_{n,k} J_n(λ_{n,k} r/R) cos(nθ),
+#                 u_{n,k}^{(s)}(r,θ) = C_{n,k} J_n(λ_{n,k} r/R) sin(nθ),
+# with λ_{n,k} = k-th positive zero of J_n. For n=0 only the cos term (no θ dependence).
+# Normalization: for n=0, ∫0^{2π} dθ = 2π  => C = 1/(R sqrt(π) |J_1(λ)|);
+#               for n≥1, ∫0^{2π} cos²(nθ) dθ = π  => C = sqrt(2)/(R sqrt(π) |J_{n+1}(λ)|) for L^2 norm 1.
+# Grid: Cartesian (x,y) over [-extent, extent]^2; points with r > R are masked (0).
+
+_eigfunc_circle_cache = {}
+# Point-mode: unweighted phi keyed by (modes1, modes2, radius, n_points) [numpy] and + device_str [tensor].
+# Weighted phi (phi * w) keyed by (modes1, modes2, radius, n_points, device_str, weight_hash) for projection.
+_eigfunc_circle_points_cache = {}  # (modes1, modes2, radius, n_points) -> np.ndarray (unweighted)
+_eigfunc_circle_points_tensor_cache = {}  # (modes1, modes2, radius, n_points, device_str) -> torch.Tensor (unweighted)
+_eigfunc_circle_points_weighted_tensor_cache = {}  # (modes1, modes2, radius, n_points, device_str, weight_hash) -> torch.Tensor (phi * w)
+
+
+def _weight_hash(weights):
+    """Stable hash of weight array for cache key."""
+    if torch.is_tensor(weights):
+        a = weights.detach().cpu().numpy()
+    else:
+        a = np.asarray(weights, dtype=np.float64)
+    return hashlib.sha256(a.astype(np.float64).tobytes()).hexdigest()
+
+
+def _get_eigfunc_circle_at_points(colloc_xy, modes1, modes2, radius=0.5, device=None, weights=None):
+    """
+    Evaluate Dirichlet Laplacian eigenfunctions on the disk at arbitrary (x,y) points.
+    colloc_xy: (n_points, 2) Cartesian coordinates; can be numpy or torch, will be used on CPU for Bessel.
+    weights: optional (n_points,) for quadrature. If None, returns unweighted phi; if provided, returns phi * w (cached by weight hash).
+    Returns tensor of shape (modes1, 2*modes2, n_points). Cached (unweighted and weighted separately).
+    """
+    from scipy.special import jn_zeros, jv
+    if torch.is_tensor(colloc_xy):
+        xy = colloc_xy.detach().cpu().numpy()
+    else:
+        xy = np.asarray(colloc_xy, dtype=np.float64)
+    n_points = xy.shape[0]
+    cache_key = (modes1, modes2, radius, n_points)
+    device_str = str(device) if device is not None else 'cpu'
+    tensor_key = cache_key + (device_str,)
+
+    # Build/cache unweighted phi (numpy then per-device tensor)
+    if cache_key not in _eigfunc_circle_points_cache:
+        R = np.sqrt(xy[:, 0]**2 + xy[:, 1]**2)
+        Theta = np.arctan2(xy[:, 1], xy[:, 0])
+        inside = R <= radius + 1e-6
+        if not np.all(inside):
+            raise ValueError("Some points are outside the disk")
+        phi = np.zeros((modes1, 2 * modes2, n_points), dtype=np.float32)
+        for n in range(modes1):
+            zeros_n = jn_zeros(n, modes2)
+            for ik, lam in enumerate(zeros_n):
+                r_scaled = np.where(inside, R / radius, 0.0)
+                J_vals = np.where(inside, jv(n, lam * r_scaled), 0.0)
+                J_np1 = jv(n + 1, lam)
+                if np.abs(J_np1) < 1e-10:
+                    J_np1 = 1e-10
+                C = 1.0 / (radius * np.sqrt(np.pi) * np.abs(J_np1))
+                if n >= 1:
+                    C *= np.sqrt(2.0)
+                J_vals = C * J_vals
+                if n == 0:
+                    phi[n, ik, :] = J_vals
+                else:
+                    phi[n, ik, :] = J_vals * np.cos(n * Theta)
+                    phi[n, modes2 + ik, :] = J_vals * np.sin(n * Theta)
+        _eigfunc_circle_points_cache[cache_key] = phi
+
+    if weights is None:
+        # Return unweighted phi (for Lap_eigfunc_sum_circle_2d)
+        if tensor_key not in _eigfunc_circle_points_tensor_cache:
+            phi_np = _eigfunc_circle_points_cache[cache_key]
+            phi = torch.from_numpy(phi_np)
+            if device is not None:
+                phi = phi.to(device)
+            _eigfunc_circle_points_tensor_cache[tensor_key] = phi
+        return _eigfunc_circle_points_tensor_cache[tensor_key]
+
+    # Return weighted phi (phi * w) for get_Lap_eigfunc_circle_proj_2d
+    wh = _weight_hash(weights)
+    weighted_key = tensor_key + (wh,)
+    if weighted_key not in _eigfunc_circle_points_weighted_tensor_cache:
+        phi = _get_eigfunc_circle_at_points(colloc_xy, modes1, modes2, radius=radius, device=device, weights=None)
+        w = weights.to(phi.device) if torch.is_tensor(weights) else torch.as_tensor(weights, device=phi.device, dtype=phi.dtype)
+        phi_w = phi * w.reshape(1, 1, -1)
+        _eigfunc_circle_points_weighted_tensor_cache[weighted_key] = phi_w
+    return _eigfunc_circle_points_weighted_tensor_cache[weighted_key]
+
+
+def _get_eigfunc_circle_basis(nx, ny, modes1, modes2, radius=0.5, extent=0.5, device=None):
+    """
+    Get cached eigenfunction basis for Dirichlet Laplacian on disk of given radius.
+    Returns phi of shape (modes1, 2*modes2, nx, ny). For n=0 only first modes2 columns are
+    non-zero (radial-only); for n>0, columns 0:modes2 are cos(nθ), modes2:2*modes2 are sin(nθ).
+    Grid covers [−extent, extent]^2; points with r > radius are zero.
+    """
+    from scipy.special import jn_zeros, jv
+    cache_key = (nx, ny, modes1, modes2, radius, extent)
+    if cache_key not in _eigfunc_circle_cache:
+        # Build grid in numpy then convert to torch (Bessel in scipy)
+        x = np.linspace(-extent, extent, nx, endpoint=False)
+        y = np.linspace(-extent, extent, ny, endpoint=False)
+        X, Y = np.meshgrid(x, y, indexing='ij')
+        R = np.sqrt(X**2 + Y**2)
+        Theta = np.arctan2(Y, X)
+        inside = R <= radius
+        # (modes1, 2*modes2, nx, ny)
+        phi = np.zeros((modes1, 2 * modes2, nx, ny), dtype=np.float32)
+        for n in range(modes1):
+            zeros_n = jn_zeros(n, modes2)  # λ_{n,1}, ..., λ_{n,modes2}
+            for ik, lam in enumerate(zeros_n):
+                # J_n(λ r/R) on grid; 0 outside disk
+                r_scaled = np.where(inside, R / radius, 0.0)
+                J_vals = np.where(inside, jv(n, lam * r_scaled), 0.0)
+                # Normalization: ∫ (C J_n cos(nθ))^2 r dθ dr = 1. For n=0: C = 1/(R sqrt(π)|J_1|); for n≥1: C = sqrt(2)/(R sqrt(π)|J_{n+1}|)
+                J_np1 = jv(n + 1, lam)
+                if np.abs(J_np1) < 1e-10:
+                    J_np1 = 1e-10
+                C = 1.0 / (radius * np.sqrt(np.pi) * np.abs(J_np1))
+                if n >= 1:
+                    C *= np.sqrt(2.0)  # angular ∫ cos²(nθ) dθ = π for n≥1
+                J_vals = C * J_vals
+                if n == 0:
+                    phi[n, ik, :, :] = J_vals
+                    # phi[n, modes2:, :, :] left zero
+                else:
+                    phi[n, ik, :, :] = J_vals * np.cos(n * Theta)
+                    phi[n, modes2 + ik, :, :] = J_vals * np.sin(n * Theta)
+        _eigfunc_circle_cache[cache_key] = phi
+    phi_np = _eigfunc_circle_cache[cache_key]
+    phi = torch.from_numpy(phi_np)
+    if device is not None:
+        phi = phi.to(device)
+    return phi
+
+
+def get_Lap_eigfunc_circle_proj_2d(x, modes1, modes2, radius=0.5, extent=0.5, colloc_xy=None, weights=None):
+    """
+    Project function(s) into Dirichlet Laplacian eigenfunctions on the disk.
+
+    Two modes:
+    1) Uniform grid: pass x of shape (batch, channels, nx_in, ny_in); grid covers [-extent, extent]^2.
+       Integration uses rectangle rule dx*dy; only points with r <= radius contribute.
+    2) Collocation points: pass x of shape (batch, channels, n_points), colloc_xy (n_points, 2),
+       and weights (n_points,) for quadrature. Projection = sum_n w_n * f(x_n) * phi_k(x_n).
+    Output shape: (batch, channels, modes1, 2*modes2)
+    """
+
+    if colloc_xy is not None and weights is not None:
+        # Point-based: use cached phi * w so projection is sum_n (phi*w)_kin * x_bcn
+        n_points = x.shape[-1]
+        phi_w = _get_eigfunc_circle_at_points(colloc_xy, modes1, modes2, radius=radius, device=x.device, weights=weights)
+        x_proj = torch.einsum('bcn,kin->bcki', x, phi_w)
+        return x_proj
+    # Grid-based
+    nx_in = x.shape[-2]
+    ny_in = x.shape[-1]
+    phi = _get_eigfunc_circle_basis(nx_in, ny_in, modes1, modes2, radius, extent, x.device)
+    dx = (2 * extent) / nx_in
+    dy = (2 * extent) / ny_in
+    area = dx * dy
+    x_proj = torch.einsum('bcxy,kixy->bcki', x, phi) * area
+    return x_proj
+
+
+def Lap_eigfunc_sum_circle_2d(x, out_ft, radius=0.5, extent=0.5, eval_xy=None):
+    """
+    Synthesize function from Dirichlet Laplacian eigenfunction coefficients on the disk.
+
+    Two modes:
+    1) Output on uniform grid: out_ft gives (nx_out, ny_out) or shape with last two (nx_out, ny_out).
+       Output shape: (..., nx_out, ny_out).
+    2) Output at evaluation points: pass eval_xy (n_eval, 2). out_ft is ignored for grid size.
+       Output shape: (..., n_eval).
+    """
+    modes1 = x.shape[-2]
+    modes2 = x.shape[-1] // 2
+    device = x.device
+    if eval_xy is not None:
+        phi = _get_eigfunc_circle_at_points(eval_xy, modes1, modes2, radius=radius, device=device, weights=None)
+        # x: (..., modes1, 2*modes2), phi: (modes1, 2*modes2, n_eval) -> (..., n_eval)
+        x_out = torch.einsum('...ki,kie->...e', x, phi)
+        return x_out
+    nx_out = out_ft[-2]
+    ny_out = out_ft[-1]
+    phi = _get_eigfunc_circle_basis(int(nx_out), int(ny_out), modes1, modes2, radius, extent, device)
+    x_out = torch.einsum('bcki,kixy->bcxy', x, phi)
     return x_out

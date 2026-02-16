@@ -1,6 +1,7 @@
 import torch
 import numpy as np
 import os, sys
+import importlib.util
 from importlib import import_module
 from timeit import default_timer
 import yaml
@@ -33,11 +34,15 @@ def train_dno(config_yml_path):
     data_is_mat = config['data_is_mat']  # whether the data is in .mat format or .npz format
     spatial_d = config['spatial_d']  # spatial dimension of the input data (e.g., 2 for 2D problems)
     assert spatial_d == 2, "This code is currently set up for 2D problems only."
+    get_grid = config['get_grid']  # whether to add grid coordinates as input features
 
     # DNO params
     DNO_layers = config['DNO_layers']
     FNO_layers = config['FNO_layers']
     Q_bias = config['Q_bias']
+    domain = config.get('domain', 'Square')
+    circle_radius = config.get('circle_radius', 0.5)
+    circle_extent = config.get('circle_extent', 0.5)
 
     if data_is_mat:
         from scipy.io import loadmat
@@ -80,14 +85,49 @@ def train_dno(config_yml_path):
     savepath = save_prefix
     os.makedirs(savepath, exist_ok=True)
 
-    # Load training data
-    if data_is_mat:
+    # Load training data (optionally via a preprocess module)
+    bcs_all = None
+    mesh_coords_np = None
+    mesh_weights_np = None
+    if config.get('preprocess'):
+        preprocess_spec = config['preprocess'].strip()
+        if ':' in preprocess_spec:
+            mod_path, func_name = preprocess_spec.rsplit(':', 1)
+        else:
+            mod_path, func_name = preprocess_spec.rsplit('.', 1)
+        if '-' in mod_path:
+            project_root = os.path.dirname(os.path.abspath(__file__))
+            file_path = os.path.join(project_root, mod_path.replace('.', os.sep) + '.py')
+            spec = importlib.util.spec_from_file_location("preprocess_mod", file_path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        else:
+            mod = import_module(mod_path)
+        preprocess_fn = getattr(mod, func_name)
+        n_total = N_train + N_val + N_test
+        result = preprocess_fn(data_path, n=n_total)
+        mesh_coords_np = None
+        mesh_weights_np = None
+        if len(result) == 5:
+            input_all, output_all, bcs_all_np, mesh_coords_np, mesh_weights_np = result
+            bcs_all = torch.tensor(bcs_all_np, dtype=torch.float32, device=device)
+        elif len(result) == 3:
+            input_all, output_all, bcs_all_np = result
+            bcs_all = torch.tensor(bcs_all_np, dtype=torch.float32, device=device)
+        else:
+            input_all, output_all = result
+            bcs_all = None
+        print("Loaded data via preprocess:", preprocess_spec)
+    elif data_is_mat:
         data = loadmat(data_path)
+        input_all = data[input_data_name]
+        output_all = data[output_data_name]
     else:
         data = np.load(data_path, allow_pickle=True).item()
+        input_all = data[input_data_name]
+        output_all = data[output_data_name]
 
-    input_all = data[input_data_name]  # input function data
-    output_all = data[output_data_name]  # output function data
+
     
     if input_all.ndim == 3:  # if input is 3D, add a channel dimension
         input_all = np.expand_dims(input_all, axis=1)  # shape (N, 1, s1, s2)
@@ -120,6 +160,18 @@ def train_dno(config_yml_path):
     x_test = input_all[-N_test:, ...]  # test input data (from the end)
     y_test = output_all[-N_test:, ...]  # test output data
 
+    # Optional BCs: add to model output to get solution (out = model(x, colloc_xy=colloc_xy, weights=colloc_weights) + bcs; target y is full sols)
+    bcs_train_expanded = None
+    bcs_val_expanded = None
+    bcs_test_expanded = None
+    if bcs_all is not None:
+        s1, s2 = output_all.shape[-2], output_all.shape[-1]
+        bcs_train_expanded = bcs_all[:N_train].view(-1, 1, 1, 1).expand(-1, 1, s1, s2)
+        bcs_val = bcs_all[-(N_test+N_val):-N_test].view(-1, 1, 1, 1).expand(-1, 1, s1, s2)
+        bcs_test = bcs_all[-N_test:].view(-1, 1, 1, 1).expand(-1, 1, s1, s2)
+        bcs_val_expanded = bcs_val
+        bcs_test_expanded = bcs_test
+
     # Training objects
     loss_func = LpLoss(size_average=False, reduction=True)  # relative L^2 error (summed)
 
@@ -127,8 +179,12 @@ def train_dno(config_yml_path):
     loss_vec = LpLoss(size_average=False, reduction=False) # relative L^2 error (not summed)
 
     # Process evaluation
-    val_loader = DataLoader(TensorDataset(x_val, y_val), batch_size=batch_size, shuffle=False)
-    test_loader = DataLoader(TensorDataset(x_test, y_test), batch_size=batch_size, shuffle=False)
+    if bcs_val_expanded is not None:
+        val_loader = DataLoader(TensorDataset(x_val, y_val, bcs_val_expanded), batch_size=batch_size, shuffle=False)
+        test_loader = DataLoader(TensorDataset(x_test, y_test, bcs_test_expanded), batch_size=batch_size, shuffle=False)
+    else:
+        val_loader = DataLoader(TensorDataset(x_val, y_val), batch_size=batch_size, shuffle=False)
+        test_loader = DataLoader(TensorDataset(x_test, y_test), batch_size=batch_size, shuffle=False)
 
     # Initialize output files
     idx_shuffle_all = []
@@ -155,19 +211,20 @@ def train_dno(config_yml_path):
 
             x_train = x_train_all[dataset_shuffle_idx, ...]
             y_train = y_train_all[dataset_shuffle_idx, ...]
+            bcs_train = bcs_train_expanded[dataset_shuffle_idx, ...] if bcs_train_expanded is not None else None
         else:
             x_train = x_train_all
             y_train = y_train_all
-
-        # # to torch tensors
-        # x_train = torch.tensor(x_train, dtype=torch.float32, device=device)
-        # y_train = torch.tensor(y_train, dtype=torch.float32, device=device)
+            bcs_train = bcs_train_expanded
 
         # Print shapes
         print("x_train shape:", x_train.shape)
         print("y_train shape:", y_train.shape)
 
-        train_loader = DataLoader(TensorDataset(x_train, y_train), batch_size=batch_size, shuffle=True)
+        if bcs_train is not None:
+            train_loader = DataLoader(TensorDataset(x_train, y_train, bcs_train), batch_size=batch_size, shuffle=True)
+        else:
+            train_loader = DataLoader(TensorDataset(x_train, y_train), batch_size=batch_size, shuffle=True)
         
         ################################################################
         #
@@ -176,7 +233,18 @@ def train_dno(config_yml_path):
         ################################################################
         s_outputspace = y_train.shape[-2:] #tuple(y_train.shape[-2:])   # same output shape as the output dataset
         
-        model = my_model(modes1 = N_modes, modes2 = N_modes, width = width, FNO_layers=FNO_layers,DNO_layers=DNO_layers, s_outputspace=s_outputspace, Q_bias=Q_bias, d_in = d_in).to(device)
+        colloc_xy = None
+        colloc_weights = None
+        if domain == 'Circle' and mesh_coords_np is not None and mesh_weights_np is not None:
+            colloc_xy = torch.tensor(mesh_coords_np, dtype=torch.float32, device=device)
+            colloc_weights = torch.tensor(mesh_weights_np, dtype=torch.float32, device=device)
+        model = my_model(
+            modes1=N_modes, modes2=N_modes, width=width,
+            FNO_layers=FNO_layers, DNO_layers=DNO_layers,
+            s_outputspace=s_outputspace, Q_bias=Q_bias, d_in=d_in,
+            domain=domain, circle_radius=circle_radius, circle_extent=circle_extent,
+            get_grid=get_grid,
+        ).to(device)
 
         print(model)
         print("DNO parameter count:", count_params(model))
@@ -187,9 +255,9 @@ def train_dno(config_yml_path):
                                                     gamma=scheduler_gamma)
             
         errors = torch.zeros((epochs, 3))  # [train, val, test]
-        train_errors_all.append(errors.numpy())
-        val_errors_all.append(errors.numpy())
-        test_errors_all.append(errors.numpy())
+        train_errors_all.append(np.zeros((epochs, 1)))
+        val_errors_all.append(np.zeros((epochs, 1)))
+        test_errors_all.append(np.zeros((epochs, 1)))
 
         t0 = default_timer()
         for ep in tqdm(range(epochs)):
@@ -197,18 +265,18 @@ def train_dno(config_yml_path):
         
             train_loss = 0.0
             model.train()
-            for x, y in train_loader:
-                x, y = x.to(device), y.to(device)
-        
+            for batch in train_loader:
+                if len(batch) == 3:
+                    x, y, bcs_b = batch[0].to(device), batch[1].to(device), batch[2].to(device)
+                    out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
+                    loss = loss_func(out + bcs_b, y)
+                else:
+                    x, y = batch[0].to(device), batch[1].to(device)
+                    out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
+                    loss = loss_func(out, y)
                 optimizer.zero_grad()
-        
-                out = model(x)
-        
-                loss = loss_func(out, y)
                 loss.backward()
-        
                 optimizer.step()
-        
                 train_loss += loss.item()
                 
             model.eval()
@@ -216,21 +284,27 @@ def train_dno(config_yml_path):
             test_loss = 0.0
 
             with torch.no_grad():
-                # Compute validation error
-                for x, y in val_loader:
-                    x, y = x.to(device), y.to(device)
-        
-                    out = model(x)
-        
-                    val_loss += loss_func(out, y).item()
+                # Compute validation error (out = model(x, colloc_xy=colloc_xy, weights=colloc_weights) + bcs, compare to y)
+                for batch in val_loader:
+                    if len(batch) == 3:
+                        x, y, bcs_b = batch[0].to(device), batch[1].to(device), batch[2].to(device)
+                        out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
+                        val_loss += loss_func(out + bcs_b, y).item()
+                    else:
+                        x, y = batch[0].to(device), batch[1].to(device)
+                        out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
+                        val_loss += loss_func(out, y).item()
                 
-                # Compute test error
-                for x, y in test_loader:
-                    x, y = x.to(device), y.to(device)
-        
-                    out = model(x)
-        
-                    test_loss += loss_func(out, y).item()
+                # Compute test error (out = model(x, colloc_xy=colloc_xy, weights=colloc_weights) + bcs, compare to y)
+                for batch in test_loader:
+                    if len(batch) == 3:
+                        x, y, bcs_b = batch[0].to(device), batch[1].to(device), batch[2].to(device)
+                        out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
+                        test_loss += loss_func(out + bcs_b, y).item()
+                    else:
+                        x, y = batch[0].to(device), batch[1].to(device)
+                        out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
+                        test_loss += loss_func(out, y).item()
 
             train_loss /= N_train
             val_loss /= N_val
@@ -279,12 +353,15 @@ def train_dno(config_yml_path):
         t1 = default_timer()
         er_val_loss = 0.0
         with torch.no_grad():
-            for x, y in val_loader:                
-                x, y = x.to(device), y.to(device)
-        
-                out = model(x)
-        
-                er_val_loss += loss_func(out, y).item()
+            for batch in val_loader:
+                if len(batch) == 3:
+                    x, y, bcs_b = batch[0].to(device), batch[1].to(device), batch[2].to(device)
+                    out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
+                    er_val_loss += loss_func(out + bcs_b, y).item()
+                else:
+                    x, y = batch[0].to(device), batch[1].to(device)
+                    out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
+                    er_val_loss += loss_func(out, y).item()
         
         # Validation error
         er_val_loss /= N_val
@@ -299,15 +376,17 @@ def train_dno(config_yml_path):
         state_out = torch.zeros(y_test.shape)
         errors_test = torch.zeros(y_test.shape[0])
         with torch.no_grad():
-            for idx_test, (x, y) in enumerate(test_loader):                
-                x, y = x.to(device), y.to(device)
-        
-                out = model(x)
-        
-                er_test_loss += loss_func(out, y).item()
-                
-                errors_test[batch_size*idx_test:batch_size*(idx_test+1)] = loss_vec(out, y).cpu()
-                
+            for idx_test, batch in enumerate(test_loader):
+                if len(batch) == 3:
+                    x, y, bcs_b = batch[0].to(device), batch[1].to(device), batch[2].to(device)
+                    out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
+                    er_test_loss += loss_func(out + bcs_b, y).item()
+                    errors_test[batch_size*idx_test:batch_size*(idx_test+1)] = loss_vec(out + bcs_b, y).cpu()
+                else:
+                    x, y = batch[0].to(device), batch[1].to(device)
+                    out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
+                    er_test_loss += loss_func(out, y).item()
+                    errors_test[batch_size*idx_test:batch_size*(idx_test+1)] = loss_vec(out, y).cpu()
                 state_out[batch_size*idx_test:batch_size*(idx_test+1), ...] = out.cpu()
         
         # Test error
@@ -363,7 +442,13 @@ def train_dno(config_yml_path):
             
             plt.close()
 
-            # Begin five errors plots
+            # Begin five errors plots (out = model(x, colloc_xy=colloc_xy, weights=colloc_weights) + bcs; y_test is already full sols)
+            if bcs_test_expanded is not None:
+                state_out_sols = state_out + bcs_test_expanded.cpu()
+                y_test_sols = y_test.cpu()
+            else:
+                state_out_sols = state_out
+                y_test_sols = y_test.cpu()
             idx_worst = torch.argmax(errors_test).item()
             idx_Q3 = torch.argsort(errors_test)[errors_test.shape[0]*3//4].item()
             idx_median = torch.argsort(errors_test)[errors_test.shape[0]//2].item()
@@ -372,17 +457,33 @@ def train_dno(config_yml_path):
             idxs = [idx_worst, idx_Q3, idx_median, idx_Q1, idx_best]
             np.save(savepath + 'idx_min_Q1_med_Q3_max.npy', np.array(idxs))
             names = ["worst", "3rd quartile", "median", "1st quartile", "best"]
-            XX = torch.linspace(0, 1, y_test.shape[-1], device='cpu')
-            (YY, XX) = torch.meshgrid(XX, XX, indexing='ij')
+            # Only produce 2D contour plots when output is a 2D grid (not mesh-point data)
+            spatial_2d = y_test.shape[-2] > 1 and y_test.shape[-1] > 1
+            if spatial_2d:
+                XX = torch.linspace(0, 1, y_test.shape[-1], device='cpu')
+                (YY, XX) = torch.meshgrid(XX, XX, indexing='ij')
             for i, idx in enumerate(idxs):
                 input_testsort = x_test[idx,...].squeeze().cpu()
-                true_testsort = y_test[idx,...].squeeze().cpu()
-                plot_testsort = state_out[idx,...].squeeze()
+                true_testsort = y_test_sols[idx,...].squeeze()
+                plot_testsort = state_out_sols[idx,...].squeeze()
 
-                er_testsort = torch.abs(plot_testsort - true_testsort).squeeze() \
-                    / torch.trapz(torch.trapz(true_testsort.squeeze()**2, dx=1./(true_testsort.shape[-1] - 1), axis=-1), dx=1./(true_testsort.shape[-2] - 1), axis=-1)**0.5
-            
+                # L2 norm for normalization: support 1D mesh-point data and 2D grids
+                f2 = true_testsort.squeeze() ** 2
+                if f2.dim() == 1:
+                    n_pt = f2.shape[0]
+                    l2_true = torch.trapz(f2, dx=1.0 / max(n_pt - 1, 1), dim=0).clamp(min=1e-12) ** 0.5
+                else:
+                    s1, s2 = f2.shape[-2], f2.shape[-1]
+                    if s1 == 1:
+                        l2_true = torch.trapz(f2, dx=1.0 / max(s2 - 1, 1), axis=-1).clamp(min=1e-12) ** 0.5
+                    elif s2 == 1:
+                        l2_true = torch.trapz(f2, dx=1.0 / max(s1 - 1, 1), axis=-2).clamp(min=1e-12) ** 0.5
+                    else:
+                        l2_true = torch.trapz(torch.trapz(f2, dx=1.0 / (s2 - 1), axis=-1), dx=1.0 / (s1 - 1), axis=-1).clamp(min=1e-12) ** 0.5
+                er_testsort = torch.abs(plot_testsort - true_testsort).squeeze() / l2_true
 
+                if not spatial_2d:
+                    continue  # skip contour plots for mesh-point data
                 plt.close()
                 fig = plt.figure(figsize=(15, 15))
 

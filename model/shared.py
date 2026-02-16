@@ -2,7 +2,12 @@ import torch
 import torch.nn as nn
 import torch.fft as fft
 import torch.nn.functional as F
-from model.utilities_module import get_Lap_eigfunc_sq_proj_2d, Lap_eigfunc_sum_sq_2d
+from model.utilities_module import (
+    get_Lap_eigfunc_sq_proj_2d,
+    Lap_eigfunc_sum_sq_2d,
+    get_Lap_eigfunc_circle_proj_2d,
+    Lap_eigfunc_sum_circle_2d,
+)
 import pdb
 
 def _get_act(act):
@@ -437,10 +442,11 @@ class DirichletSquareLayer2d(nn.Module):
         self.scale = 1. / (self.in_channels * self.out_channels)
         self.weights = nn.Parameter(self.scale * torch.rand(self.in_channels, self.out_channels, self.modes1, self.modes2, dtype=torch.float))
 
-    def forward(self, x, s=None):
+    def forward(self, x, s=None, colloc_xy=None, weights=None):
         """
         Input shape (of x):     (batch, channels, ..., nx_in, ny_in)
         s:                      (list or tuple, length 2): desired spatial resolution (s,s) in output space
+        colloc_xy, weights:     ignored (for API compatibility with DirichletCircleLayer2d when DNO passes eval points).
         """
         # Original resolution
         out_ft = list(x.shape)
@@ -465,3 +471,68 @@ class DirichletSquareLayer2d(nn.Module):
             # x = fft.ifft2(resize_fft2(out_ft, s), s=s, norm="forward").real / (xsize[-2] * xsize[-1])
 
         return x
+
+class DirichletCircleLayer2d(nn.Module):
+    def __init__(self, in_channels, out_channels, modes1, modes2, radius=0.5, extent=0.5):
+        """
+        Dirichlet integral operator layer for functions on the disk with homogeneous Dirichlet BCs.
+        Projects into eigenfunctions of the Laplacian on the disk of given radius.
+        No discretization is stored: eval points (colloc_xy, weights) are passed in forward() only.
+
+        modes1: number of angular modes (n = 0, 1, ..., modes1-1)
+        modes2: number of radial modes (k = 1, ..., modes2) per n
+        radius: disk radius (default 0.5)
+        extent: half-width of Cartesian grid [-extent, extent]^2 (default 0.5), used only in grid mode.
+        """
+        super(DirichletCircleLayer2d, self).__init__()
+
+        self.in_channels = in_channels
+        self.out_channels = out_channels
+        self.modes1 = modes1
+        self.modes2 = modes2
+        self.radius = radius
+        self.extent = extent
+
+        # Coefficient shape: (modes1, 2*modes2); for n=0 only first modes2 are used
+        self.scale = 1.0 / (self.in_channels * self.out_channels)
+        self.weights = nn.Parameter(
+            self.scale * torch.rand(self.in_channels, self.out_channels, self.modes1, 2 * self.modes2, dtype=torch.float)
+        )
+
+    def forward(self, x, s=None, colloc_xy=None, weights=None):
+        """
+        Grid mode: x (batch, channels, nx_in, ny_in), s optional output resolution -> (batch, out_channels, nx_out, ny_out).
+        Point mode: x (batch, channels, n_points) -> (batch, out_channels, n_points); s is ignored.
+        """
+        if colloc_xy is not None and weights is not None:
+            # Accept (batch, ch, 1, n_points) from 4D pipeline; point API expects (batch, ch, n_points)
+            if x.dim() == 4 and x.shape[2] == 1:
+                x = x.squeeze(2)
+            x = get_Lap_eigfunc_circle_proj_2d(
+                x, self.modes1, self.modes2, radius=self.radius,
+                colloc_xy=colloc_xy, weights=weights
+            )
+            out_ft = compl_mul(x, self.weights)
+            x = Lap_eigfunc_sum_circle_2d(out_ft, None, radius=self.radius, eval_xy=colloc_xy)
+            if x.dim() == 3:
+                x = x.unsqueeze(2)  # (batch, out_ch, n_points) -> (batch, out_ch, 1, n_points)
+            return x
+
+        out_ft = list(x.shape)
+        out_ft[1] = self.out_channels
+        xsize = out_ft[-2:]
+
+        x = get_Lap_eigfunc_circle_proj_2d(
+            x, self.modes1, self.modes2, radius=self.radius, extent=self.extent
+        )
+        out_ft = torch.zeros(*out_ft[:-2], self.modes1, 2 * self.modes2, dtype=torch.float, device=x.device)
+        out_ft = compl_mul(x, self.weights)
+
+        if s is None or tuple(s) == tuple(xsize):
+            x = Lap_eigfunc_sum_circle_2d(out_ft, xsize, radius=self.radius, extent=self.extent)
+        else:
+            new_shape = (out_ft.shape[0], out_ft.shape[1]) + tuple(s)
+            x = Lap_eigfunc_sum_circle_2d(out_ft, new_shape, radius=self.radius, extent=self.extent)
+
+        return x
+        

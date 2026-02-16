@@ -26,6 +26,6 @@ FLAG_save_plots: True
 
 # DNO specific parameters
 domain: Square
-DNO_layers: 1
-FNO_layers: 3
+DNO_layers: 4
+FNO_layers: 0
 Q_bias: False

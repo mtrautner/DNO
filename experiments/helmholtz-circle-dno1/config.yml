@@ -1,0 +1,34 @@
+data_path: "data-generation/helmholtz-circle/helmholtz_circle.npz"
+data_is_mat: False
+preprocess: "data-generation.helmholtz-circle.process_data_dno.load_and_preprocess"
+
+N_modes: 12
+width: 64
+N_train: 200
+N_val: 20
+N_test: 20
+epochs: 10
+batch_size: 25
+N_layers: 4
+save_prefix: "experiments/helmholtz-circle-dno1/"
+'USE_CUDA': False
+lr: 0.001
+shuffle: False
+d_in: 3
+d_out: 1
+spatial_d: 2
+get_grid: False
+
+input_data_name: "mesh_a"
+output_data_name: "mesh_u"
+mesh_coords_name: "mesh_coords"
+bcs_name: "bcs"
+
+FLAG_save_model: True
+FLAG_save_plots: False
+
+# DNO specific parameters
+domain: Circle
+DNO_layers: 4
+FNO_layers: 0
+Q_bias: False

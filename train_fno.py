@@ -1,13 +1,14 @@
 import torch
 import numpy as np
 import os, sys
+import importlib.util
 from importlib import import_module
 from timeit import default_timer
 import yaml
 from tqdm import tqdm
 from model.fno import FNO2d
 from torch.optim import Adam
-from model.utilities_module import LpLoss, LppLoss, count_params, validate, dataset_with_indices
+from model.utilities_module import LpLoss, LpLossMasked, LppLoss, count_params, validate, dataset_with_indices
 from torch.utils.data import TensorDataset, DataLoader
 from scipy.integrate import trapezoid
 import pdb 
@@ -78,14 +79,44 @@ def train_fno(config_yml_path):
     savepath = save_prefix
     os.makedirs(savepath, exist_ok=True)
 
-    # Load training data
-    if data_is_mat:
+    # Load training data (optionally via a preprocess module)
+    if config.get('preprocess'):
+        # Preprocess: "path.to.module:function_name" or "path.to.module.function_name"
+        preprocess_spec = config['preprocess'].strip()
+        if ':' in preprocess_spec:
+            mod_path, func_name = preprocess_spec.rsplit(':', 1)
+        else:
+            # Last segment is the function name, rest is module path
+            mod_path, func_name = preprocess_spec.rsplit('.', 1)
+        # Load by file path if module name contains hyphen (e.g. data-generation)
+        if '-' in mod_path:
+            project_root = os.path.dirname(os.path.abspath(__file__))
+            file_path = os.path.join(project_root, mod_path.replace('.', os.sep) + '.py')
+            spec = importlib.util.spec_from_file_location("preprocess_mod", file_path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        else:
+            mod = import_module(mod_path)
+        preprocess_fn = getattr(mod, func_name)
+        n_total = N_train + N_val + N_test
+        preprocess_result = preprocess_fn(data_path, n=n_total)
+        if len(preprocess_result) == 3:
+            input_all, output_all, mask_inside = preprocess_result
+            print("Loaded data via preprocess (with interior mask):", preprocess_spec)
+        else:
+            input_all, output_all = preprocess_result
+            mask_inside = None
+            print("Loaded data via preprocess:", preprocess_spec)
+    elif data_is_mat:
         data = loadmat(data_path)
+        input_all = data[input_data_name]
+        output_all = data[output_data_name]
+        mask_inside = None
     else:
         data = np.load(data_path, allow_pickle=True).item()
-
-    input_all = data[input_data_name]  # input function data
-    output_all = data[output_data_name]  # output function data
+        input_all = data[input_data_name]
+        output_all = data[output_data_name]
+        mask_inside = None
     
     if input_all.ndim == 3:  # if input is 3D, add a channel dimension
         input_all = np.expand_dims(input_all, axis=1)  # shape (N, 1, s1, s2)
@@ -99,9 +130,13 @@ def train_fno(config_yml_path):
     elif output_all.ndim == 4:
         assert output_all.shape[1] == d_out, "Output data should have %d channels, but has %d" % (d_out, output_all.shape[1])
 
-    # to torch 
+    # to torch
     input_all = torch.tensor(input_all, dtype=torch.float32, device=device)
     output_all = torch.tensor(output_all, dtype=torch.float32, device=device)
+    if mask_inside is not None:
+        mask_tensor = torch.tensor(mask_inside, dtype=torch.float32, device=device)
+    else:
+        mask_tensor = None
 
     N_max = input_all.shape[0]
 
@@ -118,11 +153,13 @@ def train_fno(config_yml_path):
     x_test = input_all[-N_test:, ...]  # test input data (from the end)
     y_test = output_all[-N_test:, ...]  # test output data
 
-    # Training objects
-    loss_func = LpLoss(size_average=False, reduction=True)  # relative L^2 error (summed)
-
-    # Evaluation objects
-    loss_vec = LpLoss(size_average=False, reduction=False) # relative L^2 error (not summed)
+    # Training objects: use masked loss when preprocess returned interior mask (e.g. circle)
+    if mask_inside is not None:
+        loss_func = LpLossMasked(mask_tensor, size_average=False, reduction=True)
+        loss_vec = LpLossMasked(mask_tensor, size_average=False, reduction=False)
+    else:
+        loss_func = LpLoss(size_average=False, reduction=True, weights = mask_tensor)  # relative L^2 error (summed)
+        loss_vec = LpLoss(size_average=False, reduction=False, weights = mask_tensor)  # relative L^2 error (not summed)
 
     # Process evaluation
     val_loader = DataLoader(TensorDataset(x_val, y_val), batch_size=batch_size, shuffle=False)
@@ -185,9 +222,9 @@ def train_fno(config_yml_path):
                                                     gamma=scheduler_gamma)
             
         errors = torch.zeros((epochs, 3))  # [train, val, test]
-        train_errors_all.append(errors.numpy())
-        val_errors_all.append(errors.numpy())
-        test_errors_all.append(errors.numpy())
+        train_errors_all.append(np.zeros((epochs, 1)))
+        val_errors_all.append(np.zeros((epochs, 1)))
+        test_errors_all.append(np.zeros((epochs, 1)))
 
         t0 = default_timer()
         for ep in tqdm(range(epochs)):
@@ -428,8 +465,11 @@ def train_fno(config_yml_path):
                                     cbar_pad=0.2
                                     )
 
-                # Plot 2: Input State (bottom left)
-                ax2 = grid_bottom[0].contourf(XX, YY, input_testsort.squeeze(), cmap=mpl.cm.viridis)
+                # Plot 2: Input State (bottom left); use first channel if multi-channel
+                input_2d = input_testsort.squeeze()
+                if input_2d.ndim == 3:
+                    input_2d = input_2d[0]
+                ax2 = grid_bottom[0].contourf(XX, YY, input_2d, cmap=mpl.cm.viridis)
                 grid_bottom[0].set_title('Input State', fontsize=16)
                 grid_bottom[0].set_xlabel(r'$x_1$')
                 grid_bottom[0].set_ylabel(r'$x_2$')

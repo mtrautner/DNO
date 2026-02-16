@@ -5,8 +5,8 @@ preprocess: data-generation.helmholtz-circle.process_data_fno.load_and_preproces
 N_modes: 16
 width: 32
 N_train: 2000
-N_val: 20
-N_test: 20
+N_val: 500
+N_test: 500
 epochs: 300
 batch_size: 15
 N_layers: 5

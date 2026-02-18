@@ -194,9 +194,20 @@ class LpLoss(object):
     def rel(self, x, y):
         num_examples = x.size()[0]
 
-        diff_norms = torch.norm(x.reshape(num_examples,-1) - y.reshape(num_examples,-1), self.p, 1)
-        y_norms = torch.norm(y.reshape(num_examples,-1), self.p, 1)
-        y_norms += self.eps     # prevent divide by zero
+        if self.weights is None:
+            diff_norms = torch.norm(x.reshape(num_examples,-1) - y.reshape(num_examples,-1), self.p, 1)
+            y_norms = torch.norm(y.reshape(num_examples,-1), self.p, 1)
+            y_norms += self.eps     # prevent divide by zero
+        else:
+            # if self.weights.ndim == 1:
+            #     pdb.set_trace()
+            #     self.weights = self.weights.unsqueeze(0).unsqueeze(0).unsqueeze(0)
+            #     self.weights = self.weights.repeat(num_examples, 1, 1, 1)
+
+            weights_power = self.weights**(1/self.p)
+            diff_norms = torch.norm(weights_power*(x.view(num_examples,-1) - weights_power*y.view(num_examples,-1)), self.p, 1)
+            y_norms = torch.norm(weights_power*y.view(num_examples,-1), self.p, 1)
+            y_norms += self.eps     # prevent divide by zero
 
         if self.reduction:
             if self.size_average:
@@ -472,6 +483,7 @@ def _get_eigfunc_circle_basis(nx, ny, modes1, modes2, radius=0.5, extent=0.5, de
     """
     from scipy.special import jn_zeros, jv
     cache_key = (nx, ny, modes1, modes2, radius, extent)
+    
     if cache_key not in _eigfunc_circle_cache:
         # Build grid in numpy then convert to torch (Bessel in scipy)
         x = np.linspace(-extent, extent, nx, endpoint=False)

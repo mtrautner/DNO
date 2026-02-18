@@ -11,7 +11,7 @@ epochs: 10
 batch_size: 25
 N_layers: 4
 save_prefix: "experiments/helmholtz-circle-dno1/"
-'USE_CUDA': False
+'USE_CUDA': True
 lr: 0.001
 shuffle: False
 d_in: 3

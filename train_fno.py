@@ -158,8 +158,8 @@ def train_fno(config_yml_path):
         loss_func = LpLossMasked(mask_tensor, size_average=False, reduction=True)
         loss_vec = LpLossMasked(mask_tensor, size_average=False, reduction=False)
     else:
-        loss_func = LpLoss(size_average=False, reduction=True, weights = mask_tensor)  # relative L^2 error (summed)
-        loss_vec = LpLoss(size_average=False, reduction=False, weights = mask_tensor)  # relative L^2 error (not summed)
+        loss_func = LpLoss(size_average=False, reduction=True)  # relative L^2 error (summed)
+        loss_vec = LpLoss(size_average=False, reduction=False)  # relative L^2 error (not summed)
 
     # Process evaluation
     val_loader = DataLoader(TensorDataset(x_val, y_val), batch_size=batch_size, shuffle=False)

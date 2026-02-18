@@ -4,20 +4,20 @@ Process helmholtz_circle *.npz for DNO training on mesh points.
 Reads mesh_a, mesh_u (lists of length n_samples, each (n_meshpoints,)), bcs (n_samples,),
 and mesh_coords (list of same (n_meshpoints, 2) or single array). Optionally mesh_weights.
 
-Returns:
-  - input_all: (n_samples, channel_width, n_meshpoints) with channels [mesh_a, bcs broadcast].
-    For train_dno 4D compatibility, returned as (n_samples, 2, 1, n_meshpoints) so use d_in=2.
-  - output_all: (n_samples, 1, n_meshpoints) or (n_samples, 1, 1, n_meshpoints) for 4D.
-  - bcs_all: (n_samples,) boundary condition values.
+Returns (all torch tensors, float32, CPU):
+  - input_all: (n_samples, 3, 1, n_meshpoints) — channels [mesh_a, x_coords, y_coords].
+  - output_all: (n_samples, 1, 1, n_meshpoints) — mesh_u (solution).
+  - bcs_all: (n_samples,) — boundary condition values.
+  - mesh_coords_one: (n_meshpoints, 2) — one set of collocation points for Circle DNO.
+  - mesh_weights: (n_meshpoints,) — quadrature weights.
 
 Also saves a processed npz (by default data_path with _dno.npz suffix) containing
-input_all, output_all, bcs, mesh_coords, and mesh_weights (if present) so that
-mesh coordinates and weights are available for the circle DNO layer (collocation points).
+input_all, output_all, bcs, mesh_coords, and mesh_weights (if present).
 """
 
 import numpy as np
+import torch
 import os
-import pdb
 
 
 def _get_mesh_coords_array(data):
@@ -108,4 +108,10 @@ def load_and_preprocess(data_path, n=None, save_processed=True, processed_path=N
         np.savez(out_path, **save_dict)
         print(f"Saved processed DNO data to {out_path} (mesh_coords: {mesh_coords.shape})")
 
-    return input_all, output_all, bcs, mesh_coords_one, mesh_weights
+    # Return torch tensors (float32, CPU); train_dno will move to device as needed
+    input_all_t = torch.tensor(input_all, dtype=torch.float32)
+    output_all_t = torch.tensor(output_all, dtype=torch.float32)
+    bcs_t = torch.tensor(bcs, dtype=torch.float32)
+    mesh_coords_one_t = torch.tensor(mesh_coords_one, dtype=torch.float32)
+    mesh_weights_t = torch.tensor(mesh_weights, dtype=torch.float32)
+    return input_all_t, output_all_t, bcs_t, mesh_coords_one_t, mesh_weights_t

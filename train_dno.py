@@ -8,7 +8,7 @@ import yaml
 from tqdm import tqdm
 from model.dno import DNO2d
 from torch.optim import Adam
-from model.utilities_module import LpLoss, LppLoss, count_params, validate, dataset_with_indices
+from model.utilities_module import LpLoss, LpLossMasked, LppLoss, count_params, validate, dataset_with_indices
 from torch.utils.data import TensorDataset, DataLoader
 from scipy.integrate import trapezoid
 import pdb 
@@ -89,6 +89,7 @@ def train_dno(config_yml_path):
     bcs_all = None
     mesh_coords_np = None
     mesh_weights_np = None
+    mask_inside = None
     if config.get('preprocess'):
         preprocess_spec = config['preprocess'].strip()
         if ':' in preprocess_spec:
@@ -110,6 +111,10 @@ def train_dno(config_yml_path):
         mesh_weights_np = None
         if len(result) == 5:
             input_all, output_all, bcs_all_np, mesh_coords_np, mesh_weights_np = result
+            bcs_all = torch.tensor(bcs_all_np, dtype=torch.float32, device=device)
+        elif len(result) == 4:
+            # Grid data (e.g. process_data_dno_griddata): input_all, output_all, mask, bcs
+            input_all, output_all, mask_inside, bcs_all_np = result
             bcs_all = torch.tensor(bcs_all_np, dtype=torch.float32, device=device)
         elif len(result) == 3:
             input_all, output_all, bcs_all_np = result
@@ -145,9 +150,14 @@ def train_dno(config_yml_path):
     input_all = torch.tensor(input_all, dtype=torch.float32, device=device)
     output_all = torch.tensor(output_all, dtype=torch.float32, device=device)
 
+    mask_tensor = None
+    if mask_inside is not None:
+        mask_tensor = torch.tensor(mask_inside, dtype=torch.float32, device=device)
+
     N_max = input_all.shape[0]
 
     assert N_train + N_val + N_test <= N_max, "N_train + N_val + N_test must be less than or equal to the total number of samples in the dataset."
+
 
     # Separate train, validation, and test
     # Test comes from the end, validation from before test, train from the beginning
@@ -172,11 +182,13 @@ def train_dno(config_yml_path):
         bcs_val_expanded = bcs_val
         bcs_test_expanded = bcs_test
 
-    # Training objects
-    loss_func = LpLoss(size_average=False, reduction=True)  # relative L^2 error (summed)
-
-    # Evaluation objects
-    loss_vec = LpLoss(size_average=False, reduction=False) # relative L^2 error (not summed)
+    # Training objects: use masked loss for grid data (get_grid true) so errors are only over interior
+    if mask_tensor is not None:
+        loss_func = LpLossMasked(mask_tensor, size_average=False, reduction=True)
+        loss_vec = LpLossMasked(mask_tensor, size_average=False, reduction=False)
+    else:
+        loss_func = LpLoss(size_average=False, reduction=True, weights=mesh_weights_np)
+        loss_vec = LpLoss(size_average=False, reduction=False, weights=mesh_weights_np)
 
     # Process evaluation
     if bcs_val_expanded is not None:
@@ -294,7 +306,7 @@ def train_dno(config_yml_path):
                         x, y = batch[0].to(device), batch[1].to(device)
                         out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
                         val_loss += loss_func(out, y).item()
-                
+            
                 # Compute test error (out = model(x, colloc_xy=colloc_xy, weights=colloc_weights) + bcs, compare to y)
                 for batch in test_loader:
                     if len(batch) == 3:

@@ -24,7 +24,7 @@ BASE_CONFIG = {
     'N_test': 200,
     'epochs': 100, # Default, will be overridden by hyperparams
     'batch_size': 25, # Default, will be overridden by hyperparams
-    'save_prefix': "experiments/dno-exp1/",
+    'save_prefix': "experiments/dno-hyperparam-darcy-noFNO/",
     'USE_CUDA': False,
     'lr': 0.001,
     'shuffle': False,
@@ -126,7 +126,7 @@ if __name__ == '__main__':
     import sys
     
     # Determine experiment type from directory name
-    exp_type = 'fno' if 'fno' in BASE_DIR.name.lower() else 'dno'
+    exp_type = 'dno'
 
     generate_grid_search(HYPERPARAMS, BASE_CONFIG, exp_type)
 

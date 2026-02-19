@@ -2,8 +2,8 @@
 #SBATCH --job-name=dno-hyperparam
 #SBATCH --output=logs/slurm-%A_%a.out
 #SBATCH --error=logs/slurm-%A_%a.err
-#SBATCH --array=0-107%20  # 108 experiments (0-indexed); run 20 in parallel
-#SBATCH --time=48:00:00
+#SBATCH --array=68, 71, 81, 94, 95, 96, 97, 98, 99, 100, 101, 103, 104, 105 #0-107%20  # 108 experiments (0-indexed); run 20 in parallel
+#SBATCH --time=2:00:00
 #SBATCH --gres=gpu:p100:1
 #SBATCH --partition=gpu
 #SBATCH --mem=16G

@@ -17,6 +17,7 @@ shuffle: False
 d_in: 1
 d_out: 1
 spatial_d: 2
+get_grid: True
 
 input_data_name: "coeff"
 output_data_name: "sol"

@@ -171,11 +171,23 @@ class LpLoss(object):
         self.eps =eps
         self.weights = weights
 
+    def _weights_on_device(self, x):
+        """Return weights as tensor on same device/dtype as x (for mesh quadrature)."""
+        if self.weights is None:
+            return None
+        w = self.weights
+        if not torch.is_tensor(w):
+            w = torch.as_tensor(w, device=x.device, dtype=x.dtype)
+        else:
+            w = w.to(device=x.device, dtype=x.dtype)
+        return w
+
     def abs(self, x, y):
         num_examples = x.size()[0]
 
         if self.weights is not None:
-            weights_power = self.weights**(1/self.p)
+            w = self._weights_on_device(x)
+            weights_power = w**(1/self.p)
             all_norms = torch.norm(weights_power*(x.view(num_examples,-1) - y.view(num_examples,-1)), self.p, 1)
         
         else: 
@@ -200,7 +212,8 @@ class LpLoss(object):
             y_norms = torch.norm(y.reshape(num_examples,-1), self.p, 1)
             y_norms += self.eps     # prevent divide by zero
         else:
-            weights_power = self.weights**(1/self.p)
+            w = self._weights_on_device(x)
+            weights_power = w**(1/self.p)
             diff_norms = torch.norm(weights_power*(x.view(num_examples,-1) - y.view(num_examples,-1)), self.p, 1)
             y_norms = torch.norm(weights_power*y.view(num_examples,-1), self.p, 1)
             y_norms += self.eps     # prevent divide by zero

@@ -18,7 +18,7 @@ input_all, output_all, bcs, mesh_coords, and mesh_weights (if present).
 import numpy as np
 import torch
 import os
-
+import pdb
 
 def _get_mesh_coords_array(data):
     """Return single (n_meshpoints, 2) array from npz mesh_coords (list or array)."""
@@ -30,7 +30,7 @@ def _get_mesh_coords_array(data):
     raise ValueError("mesh_coords not found or empty")
 
 
-def load_and_preprocess(data_path, n=None, save_processed=True, processed_path=None):
+def load_and_preprocess(data_path, n=None, save_processed=False, processed_path=None):
     """
     Load helmholtz circle npz and return (input_all, output_all, bcs_all, mesh_coords_one, mesh_weights).
 
@@ -38,7 +38,7 @@ def load_and_preprocess(data_path, n=None, save_processed=True, processed_path=N
     (and optionally mesh_weights).
 
     Returns:
-      input_all: (n_samples, 3, 1, n_meshpoints) — channels [mesh_a, x_coords, y_coords].
+      input_all: (n_samples, 4, 1, n_meshpoints) — channels [mesh_a, bcs, x_coords, y_coords].
       output_all: (n_samples, 1, 1, n_meshpoints) — mesh_u (solution).
       bcs_all: (n_samples,) — boundary condition values.
       mesh_coords_one: (n_meshpoints, 2) — one set of collocation points for Circle DNO.
@@ -60,7 +60,6 @@ def load_and_preprocess(data_path, n=None, save_processed=True, processed_path=N
     mesh_u = mesh_u[:n_total]
     bcs = bcs[:n_total]
 
-    
 
     # (n_meshpoints, 2) — keep one copy for colloc_xy return
     mesh_coords_one = _get_mesh_coords_array(data)
@@ -75,10 +74,16 @@ def load_and_preprocess(data_path, n=None, save_processed=True, processed_path=N
     input_all = np.expand_dims(mesh_a, axis=1)
 
 
+    bcs_expanded = np.expand_dims(bcs, axis=1)
+    bcs_expanded = np.expand_dims(bcs_expanded, axis=1)
+    bcs_expanded = np.repeat(bcs_expanded, n_meshpoints, axis=2)
 
-    # (n_samples, 3, n_meshpoints)
+    # (n_samples, 2, n_meshpoints)
+    input_all = np.concatenate([input_all, bcs_expanded], axis=1)
+
+    # (n_samples, 4, n_meshpoints)
     input_all = np.concatenate([input_all, mesh_coords], axis=1)
-    # (n_samples, 1, n_meshpoints) — output is solution mesh_u, not input mesh_a
+    # (n_samples, 1, n_meshpoints) — output is solution mesh_u
     output_all = np.expand_dims(mesh_u, axis=1)
 
     # For train_dno: it expects 4D (batch, d_in, s1, s2). Use (1, n_meshpoints) as spatial.
@@ -88,9 +93,11 @@ def load_and_preprocess(data_path, n=None, save_processed=True, processed_path=N
     
     mesh_weights = None
     if "mesh_weights" in data:
+        # (n_meshpoints,)
         mesh_weights = np.asarray(data["mesh_weights"], dtype=np.float64)
     if mesh_weights is None:
         mesh_weights = np.ones(n_meshpoints, dtype=np.float64) / n_meshpoints
+
 
     if save_processed:
         out_path = processed_path
@@ -103,10 +110,11 @@ def load_and_preprocess(data_path, n=None, save_processed=True, processed_path=N
             "bcs": bcs,
             "mesh_coords": mesh_coords,
         }
-        if mesh_weights is not None:
-            save_dict["mesh_weights"] = mesh_weights
+        
+        save_dict["mesh_weights"] = mesh_weights
         np.savez(out_path, **save_dict)
         print(f"Saved processed DNO data to {out_path} (mesh_coords: {mesh_coords.shape})")
+
 
     # Return torch tensors (float32, CPU); train_dno will move to device as needed
     input_all_t = torch.tensor(input_all, dtype=torch.float32)
@@ -114,4 +122,12 @@ def load_and_preprocess(data_path, n=None, save_processed=True, processed_path=N
     bcs_t = torch.tensor(bcs, dtype=torch.float32)
     mesh_coords_one_t = torch.tensor(mesh_coords_one, dtype=torch.float32)
     mesh_weights_t = torch.tensor(mesh_weights, dtype=torch.float32)
+
+
     return input_all_t, output_all_t, bcs_t, mesh_coords_one_t, mesh_weights_t
+    # shapes of the tensors:
+    # input_all_t: (n_samples, 4, 1, n_meshpoints)
+    # output_all_t: (n_samples, 1, 1, n_meshpoints)
+    # bcs_t: (n_samples,)
+    # mesh_coords_one_t: (n_meshpoints, 2)
+    # mesh_weights_t: (n_meshpoints,)

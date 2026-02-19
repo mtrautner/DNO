@@ -10,10 +10,10 @@ epochs: 300
 batch_size: 15
 N_layers: 3
 save_prefix: experiments/dno-hyperparam-helmholtz/dno-exp014/
-USE_CUDA: false
+USE_CUDA: true
 lr: 0.001
 shuffle: false
-d_in: 3
+d_in: 4
 d_out: 1
 spatial_d: 2
 get_grid: false

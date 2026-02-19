@@ -175,7 +175,8 @@ class LpLoss(object):
         num_examples = x.size()[0]
 
         if self.weights is not None:
-            all_norms = (self.weights**(1/self.p))*torch.norm(x.view(num_examples,-1) - y.view(num_examples,-1), self.p, 1)
+            weights_power = self.weights**(1/self.p)
+            all_norms = torch.norm(weights_power*(x.view(num_examples,-1) - y.view(num_examples,-1)), self.p, 1)
         
         else: 
             #Assume uniform mesh
@@ -199,13 +200,8 @@ class LpLoss(object):
             y_norms = torch.norm(y.reshape(num_examples,-1), self.p, 1)
             y_norms += self.eps     # prevent divide by zero
         else:
-            # if self.weights.ndim == 1:
-            #     pdb.set_trace()
-            #     self.weights = self.weights.unsqueeze(0).unsqueeze(0).unsqueeze(0)
-            #     self.weights = self.weights.repeat(num_examples, 1, 1, 1)
-
             weights_power = self.weights**(1/self.p)
-            diff_norms = torch.norm(weights_power*(x.view(num_examples,-1) - weights_power*y.view(num_examples,-1)), self.p, 1)
+            diff_norms = torch.norm(weights_power*(x.view(num_examples,-1) - y.view(num_examples,-1)), self.p, 1)
             y_norms = torch.norm(weights_power*y.view(num_examples,-1), self.p, 1)
             y_norms += self.eps     # prevent divide by zero
 

@@ -14,7 +14,7 @@ save_prefix: "experiments/helmholtz-circle-dno1/"
 'USE_CUDA': True
 lr: 0.001
 shuffle: False
-d_in: 3
+d_in: 4
 d_out: 1
 spatial_d: 2
 get_grid: False

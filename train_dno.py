@@ -143,9 +143,11 @@ def train_dno(config_yml_path):
 
     if output_all.ndim == 3:
         output_all = np.expand_dims(output_all, axis=1) # shape (N, 1, s1, s2)
+
     elif output_all.ndim == 4:
         assert output_all.shape[1] == d_out, "Output data should have %d channels, but has %d" % (d_out, output_all.shape[1])
 
+    
     # to torch 
     input_all = torch.tensor(input_all, dtype=torch.float32, device=device)
     output_all = torch.tensor(output_all, dtype=torch.float32, device=device)
@@ -181,6 +183,7 @@ def train_dno(config_yml_path):
         bcs_test = bcs_all[-N_test:].view(-1, 1, 1, 1).expand(-1, 1, s1, s2)
         bcs_val_expanded = bcs_val
         bcs_test_expanded = bcs_test
+    
 
     # Training objects: use masked loss for grid data (get_grid true) so errors are only over interior
     if mask_tensor is not None:
@@ -302,6 +305,7 @@ def train_dno(config_yml_path):
                         x, y, bcs_b = batch[0].to(device), batch[1].to(device), batch[2].to(device)
                         out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
                         val_loss += loss_func(out + bcs_b, y).item()
+                    
                     else:
                         x, y = batch[0].to(device), batch[1].to(device)
                         out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
@@ -393,6 +397,7 @@ def train_dno(config_yml_path):
                     x, y, bcs_b = batch[0].to(device), batch[1].to(device), batch[2].to(device)
                     out = model(x, colloc_xy=colloc_xy, weights=colloc_weights)
                     er_test_loss += loss_func(out + bcs_b, y).item()
+                 
                     errors_test[batch_size*idx_test:batch_size*(idx_test+1)] = loss_vec(out + bcs_b, y).cpu()
                 else:
                     x, y = batch[0].to(device), batch[1].to(device)

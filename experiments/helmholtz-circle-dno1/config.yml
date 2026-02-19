@@ -4,7 +4,7 @@ preprocess: "data-generation.helmholtz-circle.process_data_dno.load_and_preproce
 
 N_modes: 12
 width: 64
-N_train: 100
+N_train: 200
 N_val: 20
 N_test: 20
 epochs: 10
@@ -14,7 +14,7 @@ save_prefix: "experiments/helmholtz-circle-dno1/"
 'USE_CUDA': False
 lr: 0.001
 shuffle: False
-d_in: 3
+d_in: 4
 d_out: 1
 spatial_d: 2
 get_grid: False

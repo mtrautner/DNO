@@ -35,7 +35,10 @@ def train_dno(config_yml_path):
     spatial_d = config['spatial_d']  # spatial dimension of the input data (e.g., 2 for 2D problems)
     assert spatial_d == 2, "This code is currently set up for 2D problems only."
     get_grid = config['get_grid']  # whether to add grid coordinates as input features
-
+    try: 
+        N_MC = int(config['N_MC'])
+    except:
+        N_MC = 1
     # DNO params
     DNO_layers = config['DNO_layers']
     FNO_layers = config['FNO_layers']
@@ -51,9 +54,6 @@ def train_dno(config_yml_path):
     FLAG_save_model = config['FLAG_save_model']
     FLAG_save_plots = config['FLAG_save_plots']
     SAVE_AFTER = 100 # save model every SAVE_AFTER epochs
-
-    # Number of independent Monte Carlo loops over training trials
-    N_MC = 1
 
     # Resolution subsampling
     # sub_in = 2**5       # input subsample factor (power of two) from s_max_in = 4097
@@ -209,6 +209,11 @@ def train_dno(config_yml_path):
     val_errors_all = []
     test_errors_all = []
     errors_test_list = []
+    # Per-run final errors and training times (for N_MC runs)
+    final_train_errors = []
+    final_val_errors = []
+    final_test_errors = []
+    train_times_per_run = []
 
     # Begin simple MC loops
     for loop in range(N_MC):
@@ -352,11 +357,13 @@ def train_dno(config_yml_path):
             np.save(savepath + 'test_errors_all.npy', np.asarray(test_errors_all))
         
         # End training loop
+        t_train_end = default_timer()
+        train_times_per_run.append((t_train_end - t0) / 60.0)
         model_dict.update({keym: model.state_dict()})
         optimizer_dict.update({keyo: optimizer.state_dict()})
         torch.save(model_dict, savepath + 'model_dict' + '.pt')
         torch.save(optimizer_dict, savepath + 'optimizer_dict' + '.pt')
-        print("Total time elapsed (min):", (default_timer()-t0)/60., "Total epochs trained:", epochs)
+        print("Total time elapsed (min):", (t_train_end - t0) / 60.0, "Total epochs trained:", epochs)
         
         ################################################################
         #
@@ -411,16 +418,11 @@ def train_dno(config_yml_path):
 
         t2 = default_timer()
         print("Time to evaluate", N_test, "test samples (sec):", t2-t1)
-        print("Average relative L2 test:", er_test_loss)   
-        # print to yaml file the Average relative L2 train, validation, and test errors
-        with open(savepath + 'final_errors.yaml', 'w') as f:
-            yaml.dump({
-                'Average relative L2 train': float(train_errors_all[loop][-1, 0]),
-                'Average relative L2 validation': float(er_val_loss),
-                'Average relative L2 test': float(er_test_loss),
-                'Total train time (min)': (t2-t0)/60,
-                'Model parameters': count_params(model),
-            }, f)     
+        print("Average relative L2 test:", er_test_loss)
+        # Store this run's final errors for later averaging
+        final_train_errors.append(float(train_errors_all[loop][-1, 0]))
+        final_val_errors.append(float(er_val_loss))
+        final_test_errors.append(float(er_test_loss))
         # Save test errors
         errors_test_list.append(errors_test.numpy())
         np.savez(savepath + 'test_errors_all' + '.npz',
@@ -428,14 +430,24 @@ def train_dno(config_yml_path):
                 rel_test_error_list=np.asarray(errors_test_list)
                 )
         
-        print('######### End of all', N_MC, 'MC loops\n')
+    print('######### End of all', N_MC, 'MC loops\n')
 
-        ################################################################
-        #
-        # plotting last MC trial
-        #
-        ################################################################
-        if FLAG_save_plots:
+    # Write final_errors.yaml once with averages over N_MC runs and per-run training times
+    with open(savepath + 'final_errors.yaml', 'w') as f:
+        yaml.dump({
+            'Average relative L2 train': final_train_errors,
+            'Average relative L2 validation': final_val_errors,
+            'Average relative L2 test': final_test_errors,
+            'Training time per run (min)': train_times_per_run,
+            'Model parameters': count_params(model),
+        }, f)
+
+    ################################################################
+    #
+    # plotting last MC trial
+    #
+    ################################################################
+    if FLAG_save_plots:
             from util import plt, mpl
             from mpl_toolkits.axes_grid1 import ImageGrid
 

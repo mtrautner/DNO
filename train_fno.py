@@ -36,7 +36,10 @@ def train_fno(config_yml_path):
     data_is_mat = config['data_is_mat']  # whether the data is in .mat format or .npz format
     spatial_d = config['spatial_d']  # spatial dimension of the input data (e.g., 2 for 2D problems)
     assert spatial_d == 2, "This code is currently set up for 2D problems only."
-
+    try: 
+        N_MC = int(config['N_MC'])
+    except:
+        N_MC = 1
 
     if data_is_mat:
         from scipy.io import loadmat
@@ -46,8 +49,6 @@ def train_fno(config_yml_path):
     FLAG_save_plots = True
     SAVE_AFTER = 100 # save model every SAVE_AFTER epochs
 
-    # Number of independent Monte Carlo loops over training trials
-    N_MC = 1
 
     # Resolution subsampling
     # sub_in = 2**5       # input subsample factor (power of two) from s_max_in = 4097
@@ -173,6 +174,11 @@ def train_fno(config_yml_path):
     val_errors_all = []
     test_errors_all = []
     errors_test_list = []
+    # Per-run final errors and training times (for N_MC runs)
+    final_train_errors = []
+    final_val_errors = []
+    final_test_errors = []
+    train_times_per_run = []
 
     # Begin simple MC loops
     for loop in range(N_MC):
@@ -297,11 +303,13 @@ def train_fno(config_yml_path):
             np.save(savepath + 'test_errors_all.npy', np.asarray(test_errors_all))
         
         # End training loop
+        t_train_end = default_timer()
+        train_times_per_run.append((t_train_end - t0) / 60.0)
         model_dict.update({keym: model.state_dict()})
         optimizer_dict.update({keyo: optimizer.state_dict()})
         torch.save(model_dict, savepath + 'model_dict' + '.pt')
         torch.save(optimizer_dict, savepath + 'optimizer_dict' + '.pt')
-        print("Total time elapsed (min):", (default_timer()-t0)/60., "Total epochs trained:", epochs)
+        print("Total time elapsed (min):", (t_train_end - t0) / 60.0, "Total epochs trained:", epochs)
         
         ################################################################
         #
@@ -350,16 +358,11 @@ def train_fno(config_yml_path):
 
         t2 = default_timer()
         print("Time to evaluate", N_test, "test samples (sec):", t2-t1)
-        print("Average relative L2 test:", er_test_loss)   
-        # print to yaml file the Average relative L2 train, validation, and test errors
-        with open(savepath + 'final_errors.yaml', 'w') as f:
-            yaml.dump({
-                'Average relative L2 train': float(train_errors_all[loop][-1, 0]),
-                'Average relative L2 validation': float(er_val_loss),
-                'Average relative L2 test': float(er_test_loss),
-                'Total train time (min)': (t2-t0)/60,
-                'Model parameters': count_params(model),
-            }, f)     
+        print("Average relative L2 test:", er_test_loss)
+        # Store this run's final errors for later averaging
+        final_train_errors.append(float(train_errors_all[loop][-1, 0]))
+        final_val_errors.append(float(er_val_loss))
+        final_test_errors.append(float(er_test_loss))
         # Save test errors
         errors_test_list.append(errors_test.numpy())
         np.savez(savepath + 'test_errors_all' + '.npz',
@@ -367,128 +370,139 @@ def train_fno(config_yml_path):
                 rel_test_error_list=np.asarray(errors_test_list)
                 )
         
-        print('######### End of all', N_MC, 'MC loops\n')
+    
+    print('######### End of all', N_MC, 'MC loops\n')
 
-        ################################################################
-        #
-        # plotting last MC trial
-        #
-        ################################################################
-        if FLAG_save_plots:
-            from util import plt, mpl
-            from mpl_toolkits.axes_grid1 import ImageGrid
+    # Write final_errors.yaml once with averages over N_MC runs and per-run training times
+    with open(savepath + 'final_errors.yaml', 'w') as f:
+        yaml.dump({
+            'Average relative L2 train': final_train_errors,
+            'Average relative L2 validation': final_val_errors,
+            'Average relative L2 test': final_test_errors,
+            'Training time per run (min)': train_times_per_run,
+            'Model parameters': count_params(model),
+        }, f)
 
-            plt.rcParams['figure.figsize'] = [6.0, 4.0]
-            plt.rcParams['font.size'] = 16
-            plt.rcParams['figure.dpi'] = 250
-            plt.rcParams['savefig.dpi'] = 250
-            
-            plot_folder = savepath + "figures/"
-            os.makedirs(plot_folder, exist_ok=True)
-            
-            # Plot train, validation, and test errors
+    ################################################################
+    #
+    # plotting last MC trial
+    #
+    ################################################################
+    if FLAG_save_plots:
+        from util import plt, mpl
+        from mpl_toolkits.axes_grid1 import ImageGrid
+
+        plt.rcParams['figure.figsize'] = [6.0, 4.0]
+        plt.rcParams['font.size'] = 16
+        plt.rcParams['figure.dpi'] = 250
+        plt.rcParams['savefig.dpi'] = 250
+        
+        plot_folder = savepath + "figures/"
+        os.makedirs(plot_folder, exist_ok=True)
+        
+        # Plot train, validation, and test errors
+        plt.close()
+        plt.semilogy(errors[...,:3])
+        plt.grid(True, which="both")
+        plt.xlim(0, epochs)
+        plt.xlabel(r'Epoch')
+        plt.ylabel(r'Error')
+        plt.legend(["Train", "Val", "Test"])
+        plt.savefig(plot_folder + "epochs" + ".pdf", format='pdf')
+        
+        plt.close()
+
+        # Begin five errors plots
+        idx_worst = torch.argmax(errors_test).item()
+        idx_Q3 = torch.argsort(errors_test)[errors_test.shape[0]*3//4].item()
+        idx_median = torch.argsort(errors_test)[errors_test.shape[0]//2].item()
+        idx_Q1 = torch.argsort(errors_test)[errors_test.shape[0]//4].item()
+        idx_best = torch.argmin(errors_test).item()
+        idxs = [idx_worst, idx_Q3, idx_median, idx_Q1, idx_best]
+        np.save(savepath + 'idx_min_Q1_med_Q3_max.npy', np.array(idxs))
+        names = ["worst", "3rd quartile", "median", "1st quartile", "best"]
+        XX = torch.linspace(0, 1, y_test.shape[-1], device='cpu')
+        (YY, XX) = torch.meshgrid(XX, XX, indexing='ij')
+        for i, idx in enumerate(idxs):
+            input_testsort = x_test[idx,...].squeeze().cpu()
+            true_testsort = y_test[idx,...].squeeze().cpu()
+            plot_testsort = state_out[idx,...].squeeze()
+
+            er_testsort = torch.abs(plot_testsort - true_testsort).squeeze() \
+                / torch.trapz(torch.trapz(true_testsort.squeeze()**2, dx=1./(true_testsort.shape[-1] - 1), axis=-1), dx=1./(true_testsort.shape[-2] - 1), axis=-1)**0.5
+        
+
             plt.close()
-            plt.semilogy(errors[...,:3])
-            plt.grid(True, which="both")
-            plt.xlim(0, epochs)
-            plt.xlabel(r'Epoch')
-            plt.ylabel(r'Error')
-            plt.legend(["Train", "Val", "Test"])
-            plt.savefig(plot_folder + "epochs" + ".pdf", format='pdf')
-            
-            plt.close()
+            fig = plt.figure(figsize=(15, 15))
 
-            # Begin five errors plots
-            idx_worst = torch.argmax(errors_test).item()
-            idx_Q3 = torch.argsort(errors_test)[errors_test.shape[0]*3//4].item()
-            idx_median = torch.argsort(errors_test)[errors_test.shape[0]//2].item()
-            idx_Q1 = torch.argsort(errors_test)[errors_test.shape[0]//4].item()
-            idx_best = torch.argmin(errors_test).item()
-            idxs = [idx_worst, idx_Q3, idx_median, idx_Q1, idx_best]
-            np.save(savepath + 'idx_min_Q1_med_Q3_max.npy', np.array(idxs))
-            names = ["worst", "3rd quartile", "median", "1st quartile", "best"]
-            XX = torch.linspace(0, 1, y_test.shape[-1], device='cpu')
-            (YY, XX) = torch.meshgrid(XX, XX, indexing='ij')
-            for i, idx in enumerate(idxs):
-                input_testsort = x_test[idx,...].squeeze().cpu()
-                true_testsort = y_test[idx,...].squeeze().cpu()
-                plot_testsort = state_out[idx,...].squeeze()
+            # Top row: 1x2 grid with shared colorbar
+            grid_top = ImageGrid(fig, (2,1,1),  # subplot2grid style: (nrows, ncols, index)
+                                nrows_ncols=(1, 2),
+                                axes_pad=1.5,
+                                aspect=True,
+                                label_mode="L",
+                                cbar_location="right",
+                                cbar_mode="single",  # Single colorbar for top row
+                                cbar_size="7%",
+                                cbar_pad=0.2
+                                )
 
-                er_testsort = torch.abs(plot_testsort - true_testsort).squeeze() \
-                    / torch.trapz(torch.trapz(true_testsort.squeeze()**2, dx=1./(true_testsort.shape[-1] - 1), axis=-1), dx=1./(true_testsort.shape[-2] - 1), axis=-1)**0.5
-            
+            # Calculate shared vmin/vmax for top two plots
+            vmax = max(torch.max(plot_testsort), torch.max(true_testsort)).item()
+            vmin = min(torch.min(plot_testsort), torch.min(true_testsort)).item()
 
-                plt.close()
-                fig = plt.figure(figsize=(15, 15))
+            # Plot 0: FNO Output (top left)
+            ax0 = grid_top[0].contourf(XX, YY, plot_testsort, vmin=vmin, vmax=vmax, cmap=mpl.cm.viridis)
+            grid_top[0].set_title('FNO Output', fontsize=16)
+            grid_top[0].set_xlabel(r'$x_1$')
+            grid_top[0].set_ylabel(r'$x_2$')
 
-                # Top row: 1x2 grid with shared colorbar
-                grid_top = ImageGrid(fig, (2,1,1),  # subplot2grid style: (nrows, ncols, index)
-                                    nrows_ncols=(1, 2),
-                                    axes_pad=1.5,
-                                    aspect=True,
-                                    label_mode="L",
-                                    cbar_location="right",
-                                    cbar_mode="single",  # Single colorbar for top row
-                                    cbar_size="7%",
-                                    cbar_pad=0.2
-                                    )
+            # Plot 1: True Final State (top right)
+            ax1 = grid_top[1].contourf(XX, YY, true_testsort, vmin=vmin, vmax=vmax, cmap=mpl.cm.viridis)
+            grid_top[1].set_title('True Final State', fontsize=16)
+            grid_top[1].set_xlabel(r'$x_1$')
+            grid_top[1].set_ylabel(r'$x_2$')
 
-                # Calculate shared vmin/vmax for top two plots
-                vmax = max(torch.max(plot_testsort), torch.max(true_testsort)).item()
-                vmin = min(torch.min(plot_testsort), torch.min(true_testsort)).item()
+            # Shared colorbar for top row
+            cb_top = grid_top[1].cax.colorbar(ax1)
+            cb_top.set_label(r'State')
 
-                # Plot 0: FNO Output (top left)
-                ax0 = grid_top[0].contourf(XX, YY, plot_testsort, vmin=vmin, vmax=vmax, cmap=mpl.cm.viridis)
-                grid_top[0].set_title('FNO Output', fontsize=16)
-                grid_top[0].set_xlabel(r'$x_1$')
-                grid_top[0].set_ylabel(r'$x_2$')
+            # Bottom row: 1x2 grid with individual colorbars
+            grid_bottom = ImageGrid(fig, (2,1,2),
+                                nrows_ncols=(1, 2),
+                                axes_pad=1.5,
+                                aspect=True,
+                                label_mode="L",
+                                cbar_location="right",
+                                cbar_mode="each",  # Individual colorbars
+                                cbar_size="7%",
+                                cbar_pad=0.2
+                                )
 
-                # Plot 1: True Final State (top right)
-                ax1 = grid_top[1].contourf(XX, YY, true_testsort, vmin=vmin, vmax=vmax, cmap=mpl.cm.viridis)
-                grid_top[1].set_title('True Final State', fontsize=16)
-                grid_top[1].set_xlabel(r'$x_1$')
-                grid_top[1].set_ylabel(r'$x_2$')
+            # Plot 2: Input State (bottom left); use first channel if multi-channel
+            input_2d = input_testsort.squeeze()
+            if input_2d.ndim == 3:
+                input_2d = input_2d[0]
+            ax2 = grid_bottom[0].contourf(XX, YY, input_2d, cmap=mpl.cm.viridis)
+            grid_bottom[0].set_title('Input State', fontsize=16)
+            grid_bottom[0].set_xlabel(r'$x_1$')
+            grid_bottom[0].set_ylabel(r'$x_2$')
+            cb2 = grid_bottom[0].cax.colorbar(ax2)
+            cb2.set_label(r'Input State')
 
-                # Shared colorbar for top row
-                cb_top = grid_top[1].cax.colorbar(ax1)
-                cb_top.set_label(r'State')
-
-                # Bottom row: 1x2 grid with individual colorbars
-                grid_bottom = ImageGrid(fig, (2,1,2),
-                                    nrows_ncols=(1, 2),
-                                    axes_pad=1.5,
-                                    aspect=True,
-                                    label_mode="L",
-                                    cbar_location="right",
-                                    cbar_mode="each",  # Individual colorbars
-                                    cbar_size="7%",
-                                    cbar_pad=0.2
-                                    )
-
-                # Plot 2: Input State (bottom left); use first channel if multi-channel
-                input_2d = input_testsort.squeeze()
-                if input_2d.ndim == 3:
-                    input_2d = input_2d[0]
-                ax2 = grid_bottom[0].contourf(XX, YY, input_2d, cmap=mpl.cm.viridis)
-                grid_bottom[0].set_title('Input State', fontsize=16)
-                grid_bottom[0].set_xlabel(r'$x_1$')
-                grid_bottom[0].set_ylabel(r'$x_2$')
-                cb2 = grid_bottom[0].cax.colorbar(ax2)
-                cb2.set_label(r'Input State')
-
-                # Plot 3: Error (bottom right)
-                ax3 = grid_bottom[1].imshow(er_testsort, origin="lower", interpolation="spline16",
-                                        extent=(0,1,0,1), cmap=mpl.cm.viridis)
-                grid_bottom[1].set_title('Normalized Pointwise Error', fontsize=16)
-                grid_bottom[1].set_xlabel(r'$x_1$')
-                grid_bottom[1].set_ylabel(r'$x_2$')
-                cb3 = grid_bottom[1].cax.colorbar(ax3)
-                cb3.set_label(r'Error')
-                # Save min, median, max error plots (contour)
-                plt.savefig(plot_folder + "eval_" + names[i] + ".pdf", format='pdf')
-            
-            # Close open figure if running interactively
-            plt.close()
+            # Plot 3: Error (bottom right)
+            ax3 = grid_bottom[1].imshow(er_testsort, origin="lower", interpolation="spline16",
+                                    extent=(0,1,0,1), cmap=mpl.cm.viridis)
+            grid_bottom[1].set_title('Normalized Pointwise Error', fontsize=16)
+            grid_bottom[1].set_xlabel(r'$x_1$')
+            grid_bottom[1].set_ylabel(r'$x_2$')
+            cb3 = grid_bottom[1].cax.colorbar(ax3)
+            cb3.set_label(r'Error')
+            # Save min, median, max error plots (contour)
+            plt.savefig(plot_folder + "eval_" + names[i] + ".pdf", format='pdf')
+        
+        # Close open figure if running interactively
+        plt.close()
                 
 
 # main

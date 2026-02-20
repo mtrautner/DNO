@@ -2,13 +2,13 @@ data_path: data-generation/helmholtz-circle/helmholtz_circle.npz
 data_is_mat: false
 data_is_npz: true
 preprocess: data-generation.helmholtz-circle.process_data_fno.load_and_preprocess
-N_modes: 8
+N_modes: 12
 width: 64
 N_train: 2500
 N_val: 500
 N_test: 500
 epochs: 300
-batch_size: 15
+batch_size: 25
 N_layers: 4
 save_prefix: experiments/data-efficiency-helmholtz/fno-exp008/
 USE_CUDA: true

@@ -7,7 +7,7 @@ N_train: 10
 N_val: 500
 N_test: 500
 epochs: 300
-batch_size: 15
+batch_size: 25
 N_layers: 4
 save_prefix: experiments/data-efficiency-helmholtz/dno-exp000/
 USE_CUDA: true

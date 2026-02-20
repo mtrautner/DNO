@@ -48,8 +48,7 @@ def load_and_preprocess(data_path, n=None, save_processed=False, processed_path=
     mesh_coords, and mesh_weights so downstream can load mesh_coords.
     """
     # print current path and current working directory
-    print(f"Current path: {os.getcwd()}")
-    print(f"Current file: {os.path.basename(__file__)}")
+
     data = np.load(data_path, allow_pickle=True)
     # mesh_a, mesh_u: list of arrays (one per sample) or we need to handle array
     mesh_a = data["mesh_a"]

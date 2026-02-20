@@ -23,3 +23,4 @@ DNO_layers: 1
 FNO_layers: 4
 Q_bias: false
 N_MC: 5
+get_grid: true

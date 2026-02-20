@@ -23,3 +23,4 @@ FLAG_save_plots: false
 input_data_name: coeffs_and_bcs
 output_data_name: sols
 N_MC: 5
+get_grid: true

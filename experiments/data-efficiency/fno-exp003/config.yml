@@ -20,3 +20,4 @@ output_data_name: sol
 FLAG_save_model: true
 FLAG_save_plots: false
 N_MC: 5
+get_grid: true

@@ -16,8 +16,8 @@ BASE_DIR = Path(__file__).parent
 N_TRAIN_VALUES = [10, 20, 40, 80, 150, 310, 625, 1250, 2500, 5000, 10000]
 
 # Paths to template configs
-FNO_TEMPLATE = BASE_DIR / 'config-fno.yml'
-DNO_TEMPLATE = BASE_DIR / 'config-dno.yml'
+FNO_TEMPLATE = BASE_DIR / 'fno-config.yml'
+DNO_TEMPLATE = BASE_DIR / 'dno-config.yml'
 
 
 def load_template(template_path):

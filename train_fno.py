@@ -8,7 +8,18 @@ import yaml
 from tqdm import tqdm
 from model.fno import FNO2d
 from torch.optim import Adam
-from model.utilities_module import LpLoss, LpLossMasked, LppLoss, count_params, validate, dataset_with_indices
+from model.utilities_module import (
+    LpLoss,
+    LpLossMasked,
+    LppLoss,
+    count_params,
+    validate,
+    dataset_with_indices,
+    get_Lap_eigfunc_sq_proj_2d,
+    get_Lap_eigfunc_circle_proj_2d,
+    Lap_eigfunc_sum_sq_2d,
+    Lap_eigfunc_sum_circle_2d,
+)
 from torch.utils.data import TensorDataset, DataLoader
 from scipy.integrate import trapezoid
 import pdb 
@@ -41,12 +52,29 @@ def train_fno(config_yml_path):
     except:
         N_MC = 1
 
+    # Optional: project model output (and target) onto Laplacian eigenfunctions before computing error
+    project = config.get('project', False)
+    if project:
+        project_domain = config.get('domain', 'Square')
+        project_modes1 = config.get('project_modes')
+        project_modes2 = config.get('project_modes')
+        print(f"Project modes: {project_modes1}, {project_modes2}")
+        if project_domain == 'Circle':
+            project_radius = float(config.get('circle_radius', 0.5))
+            project_extent = float(config.get('circle_extent', 0.5))
+        else:
+            project_radius = project_extent = None
+        print("Projection enabled: domain=%s, modes=(%d, %d)" % (project_domain, project_modes1, project_modes2))
+    else:
+        project_domain = project_modes1 = project_modes2 = None
+        project_radius = project_extent = None
+
     if data_is_mat:
         from scipy.io import loadmat
 
     # File I/O
     FLAG_save_model = True
-    FLAG_save_plots = True
+    FLAG_save_plots = config['FLAG_save_plots']
     SAVE_AFTER = 100 # save model every SAVE_AFTER epochs
 
 
@@ -162,6 +190,29 @@ def train_fno(config_yml_path):
         loss_func = LpLoss(size_average=False, reduction=True)  # relative L^2 error (summed)
         loss_vec = LpLoss(size_average=False, reduction=False)  # relative L^2 error (not summed)
 
+    def _project_for_loss(out, y, x):
+        """If project=True, project only the model output onto Laplacian eigenfunctions, then sum back to physical space; add boundary condition (second channel of x) to out_recon at every point; y is unchanged. Loss is (out_recon, y)."""
+        if not project:
+            return out, y
+        nx, ny = out.shape[-2], out.shape[-1]
+        out_ft = (nx, ny)
+        if project_domain == 'Square':
+            out_coef = get_Lap_eigfunc_sq_proj_2d(out, project_modes1, project_modes2)
+            out_recon = Lap_eigfunc_sum_sq_2d(out_coef, out_ft)
+        elif project_domain == 'Circle':
+            out_coef = get_Lap_eigfunc_circle_proj_2d(
+                out, project_modes1, project_modes2,
+                radius=project_radius, extent=project_extent
+            )
+            out_recon = Lap_eigfunc_sum_circle_2d(
+                out_coef, out_ft, radius=project_radius, extent=project_extent
+            )
+        else:
+            raise ValueError(f"Project domain must be 'Square' or 'Circle', got {project_domain!r}")
+        # Add boundary condition (second channel of input) to reconstructed solution at every point
+        out_recon = out_recon + x[:, 1:2, :, :]
+        return out_recon, y
+
     # Process evaluation
     val_loader = DataLoader(TensorDataset(x_val, y_val), batch_size=batch_size, shuffle=False)
     test_loader = DataLoader(TensorDataset(x_test, y_test), batch_size=batch_size, shuffle=False)
@@ -244,8 +295,8 @@ def train_fno(config_yml_path):
                 optimizer.zero_grad()
         
                 out = model(x)
-        
-                loss = loss_func(out, y)
+                out_eff, y_eff = _project_for_loss(out, y, x)
+                loss = loss_func(out_eff, y_eff)
                 loss.backward()
         
                 optimizer.step()
@@ -260,18 +311,15 @@ def train_fno(config_yml_path):
                 # Compute validation error
                 for x, y in val_loader:
                     x, y = x.to(device), y.to(device)
-        
                     out = model(x)
-        
-                    val_loss += loss_func(out, y).item()
-                
+                    out_eff, y_eff = _project_for_loss(out, y, x)
+                    val_loss += loss_func(out_eff, y_eff).item()
                 # Compute test error
                 for x, y in test_loader:
                     x, y = x.to(device), y.to(device)
-        
                     out = model(x)
-        
-                    test_loss += loss_func(out, y).item()
+                    out_eff, y_eff = _project_for_loss(out, y, x)
+                    test_loss += loss_func(out_eff, y_eff).item()
 
             train_loss /= N_train
             val_loss /= N_val
@@ -322,12 +370,11 @@ def train_fno(config_yml_path):
         t1 = default_timer()
         er_val_loss = 0.0
         with torch.no_grad():
-            for x, y in val_loader:                
+            for x, y in val_loader:
                 x, y = x.to(device), y.to(device)
-        
                 out = model(x)
-        
-                er_val_loss += loss_func(out, y).item()
+                out_eff, y_eff = _project_for_loss(out, y, x)
+                er_val_loss += loss_func(out_eff, y_eff).item()
         
         # Validation error
         er_val_loss /= N_val
@@ -342,15 +389,12 @@ def train_fno(config_yml_path):
         state_out = torch.zeros(y_test.shape)
         errors_test = torch.zeros(y_test.shape[0])
         with torch.no_grad():
-            for idx_test, (x, y) in enumerate(test_loader):                
+            for idx_test, (x, y) in enumerate(test_loader):
                 x, y = x.to(device), y.to(device)
-        
                 out = model(x)
-        
-                er_test_loss += loss_func(out, y).item()
-                
-                errors_test[batch_size*idx_test:batch_size*(idx_test+1)] = loss_vec(out, y).cpu()
-                
+                out_eff, y_eff = _project_for_loss(out, y, x)
+                er_test_loss += loss_func(out_eff, y_eff).item()
+                errors_test[batch_size*idx_test:batch_size*(idx_test+1)] = loss_vec(out_eff, y_eff).cpu()
                 state_out[batch_size*idx_test:batch_size*(idx_test+1), ...] = out.cpu()
         
         # Test error

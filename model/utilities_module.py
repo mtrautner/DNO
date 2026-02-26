@@ -494,9 +494,10 @@ def _get_eigfunc_circle_basis(nx, ny, modes1, modes2, radius=0.5, extent=0.5, de
     cache_key = (nx, ny, modes1, modes2, radius, extent)
     
     if cache_key not in _eigfunc_circle_cache:
-        # Build grid in numpy then convert to torch (Bessel in scipy)
-        x = np.linspace(-extent, extent, nx, endpoint=False)
-        y = np.linspace(-extent, extent, ny, endpoint=False)
+        # Build grid in numpy then convert to torch (Bessel in scipy).
+        # Use default endpoint=True to match data grids (e.g. process_data_fno uses linspace(-0.5, 0.5, n)).
+        x = np.linspace(-extent, extent, nx)
+        y = np.linspace(-extent, extent, ny)
         X, Y = np.meshgrid(x, y, indexing='ij')
         R = np.sqrt(X**2 + Y**2)
         Theta = np.arctan2(Y, X)

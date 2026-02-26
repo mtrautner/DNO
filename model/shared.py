@@ -508,6 +508,7 @@ class DirichletCircleLayer2d(nn.Module):
             # Accept (batch, ch, 1, n_points) from 4D pipeline; point API expects (batch, ch, n_points)
             if x.dim() == 4 and x.shape[2] == 1:
                 x = x.squeeze(2)
+
             x = get_Lap_eigfunc_circle_proj_2d(
                 x, self.modes1, self.modes2, radius=self.radius,
                 colloc_xy=colloc_xy, weights=weights

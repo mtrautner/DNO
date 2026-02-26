@@ -58,6 +58,7 @@ def train_fno(config_yml_path):
         project_domain = config.get('domain', 'Square')
         project_modes1 = config.get('project_modes')
         project_modes2 = config.get('project_modes')
+        add_bc = config.get('add_bc', True)
         print(f"Project modes: {project_modes1}, {project_modes2}")
         if project_domain == 'Circle':
             project_radius = float(config.get('circle_radius', 0.5))
@@ -210,7 +211,10 @@ def train_fno(config_yml_path):
         else:
             raise ValueError(f"Project domain must be 'Square' or 'Circle', got {project_domain!r}")
         # Add boundary condition (second channel of input) to reconstructed solution at every point
-        out_recon = out_recon + x[:, 1:2, :, :]
+        if add_bc:
+            out_recon = out_recon + x[:, 1:2, :, :]
+        else:
+            out_recon = out_recon
         return out_recon, y
 
     # Process evaluation
@@ -296,6 +300,7 @@ def train_fno(config_yml_path):
         
                 out = model(x)
                 out_eff, y_eff = _project_for_loss(out, y, x)
+     
                 loss = loss_func(out_eff, y_eff)
                 loss.backward()
         

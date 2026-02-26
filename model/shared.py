@@ -153,16 +153,24 @@ def resize_rfft2(ar, s):
     return resize_fft(out.transpose(-2,-1), s1).transpose(-2,-1) # second to last axis (fft)
 
     
+_grid2d_cache = {}
+
 def get_grid2d(shape, device):
     """
-    Returns a discretization of the 2D identity function on [0,1]^2
+    Returns a discretization of the 2D identity function on [0,1]^2.
+    Cached by (size_x, size_y, device) so repeated forwards (e.g. in training) do not
+    reallocate; only a single expand().clone() per call.
     """
     batchsize, size_x, size_y = shape[0], shape[1], shape[2]
-    gridx = torch.linspace(0, 1, size_x)
-    gridx = gridx.reshape(1, size_x, 1, 1).repeat([batchsize, 1, size_y, 1])
-    gridy = torch.linspace(0, 1, size_y)
-    gridy = gridy.reshape(1, 1, size_y, 1).repeat([batchsize, size_x, 1, 1])
-    return torch.cat((gridx, gridy), dim=-1).to(device)
+    cache_key = (size_x, size_y, str(device))
+    if cache_key not in _grid2d_cache:
+        gridx = torch.linspace(0, 1, size_x, device=device, dtype=torch.float32)
+        gridy = torch.linspace(0, 1, size_y, device=device, dtype=torch.float32)
+        gridx = gridx.reshape(1, size_x, 1, 1).expand(1, size_x, size_y, 1)
+        gridy = gridy.reshape(1, 1, size_y, 1).expand(1, size_x, size_y, 1)
+        _grid2d_cache[cache_key] = torch.cat((gridx, gridy), dim=-1)  # (1, size_x, size_y, 2)
+    grid = _grid2d_cache[cache_key].expand(batchsize, -1, -1, -1).clone()
+    return grid
 
 
 def projector2d(x, s=None):

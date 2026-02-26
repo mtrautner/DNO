@@ -10,7 +10,7 @@ N_test: 500
 epochs: 300
 batch_size: 25
 N_layers: 3
-save_prefix: experiments/fno-hyperparam-helmholtz/fno-exp025/
+save_prefix: experiments/fno-hyp-helmholtz-project/fno-exp025/
 USE_CUDA: true
 lr: 0.001
 shuffle: false

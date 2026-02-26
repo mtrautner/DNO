@@ -35,7 +35,7 @@ def main():
         exp_dir.mkdir(exist_ok=True)
 
         config = dict(base_config)
-        config["save_prefix"] = f"experiments/fno-hyperparam-helmholtz/{exp_name}/"
+        config["save_prefix"] = f"experiments/fno-hyp-helmholtz-project/{exp_name}/"
         for name, value in zip(param_names, combination):
             config[name] = value
 

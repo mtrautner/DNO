@@ -4,7 +4,7 @@ data_is_npz: true
 preprocess: data-generation.helmholtz-circle.process_data_fno.load_and_preprocess
 N_modes: 16
 width: 96
-N_train: 800
+N_train: 2000
 N_val: 500
 N_test: 500
 epochs: 300
@@ -27,4 +27,4 @@ project: true
 domain: Circle
 circle_radius: 0.5
 circle_extent: 0.5
-project_modes: 16
+project_modes: 24

@@ -12,8 +12,6 @@ import yaml
 from pathlib import Path
 from glob import glob
 from scipy.io import loadmat
-from tqdm import tqdm
-import pdb
 
 # Add parent directory to path to import model
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
@@ -23,8 +21,8 @@ from model.utilities_module import LpLoss, get_Lap_eigfunc_sq_proj_2d, Lap_eigfu
 from torch.utils.data import TensorDataset, DataLoader
 
 
-def load_model_and_config(exp_dir):
-    """Load model and config from experiment directory."""
+def load_config_and_model_dict(exp_dir):
+    """Load config and full model state dict (all MC runs) from experiment directory."""
     exp_path = Path(exp_dir)
     config_file = exp_path / 'config.yml'
     model_file = exp_path / 'model_dict.pt'
@@ -34,18 +32,23 @@ def load_model_and_config(exp_dir):
     if not model_file.exists():
         raise FileNotFoundError(f"Model file not found: {model_file}")
     
-    # Load config
     with open(config_file, 'r') as f:
         config = yaml.safe_load(f)
     
-    # Load model state dict
-    model_dict = torch.load(model_file, map_location='cpu')
-    
-    # Get model key (usually 'model0' for single MC loop)
-    model_key = 'model0' if 'model0' in model_dict else list(model_dict.keys())[0]
-    state_dict = model_dict[model_key]
-    
-    return config, state_dict
+    model_dict = torch.load(model_file, map_location='cpu', weights_only=False)
+    return config, model_dict
+
+
+def get_model_state_keys(model_dict):
+    """Return sorted list of keys that are model state dicts (e.g. 'model0', 'model1', ...)."""
+    keys = [k for k in model_dict.keys() if isinstance(k, str) and k.startswith('model')]
+    # Sort by integer suffix so model0, model1, ... order
+    def sort_key(name):
+        try:
+            return int(name.replace('model', ''))
+        except ValueError:
+            return -1
+    return sorted(keys, key=sort_key)
 
 
 def create_model_from_config(config, s_outputspace, device):
@@ -110,8 +113,9 @@ def load_test_data(config, device):
 
 def evaluate_projection_error(model, x_test, y_test, K, device, batch_size=32):
     """
-    Evaluate model on test data and compute error with respect to projection.
-    
+    Evaluate model on test data: apply projection (project onto K eigenfunctions then
+    sum back to physical space) to model output and compute relative L2 error vs true output.
+
     Args:
         model: FNO model
         x_test: Test input data (N_test, channels, nx, ny)
@@ -119,130 +123,120 @@ def evaluate_projection_error(model, x_test, y_test, K, device, batch_size=32):
         K: Number of eigenfunctions to use in each direction
         device: torch device
         batch_size: Batch size for evaluation
-    
+
     Returns:
-        Average relative L2 error in projection space
+        Average relative L2 error (projected model output vs true)
     """
     model.eval()
-    
-    # Create data loader
     test_loader = DataLoader(TensorDataset(x_test, y_test), batch_size=batch_size, shuffle=False)
-    
     total_error = 0.0
     N_test = len(x_test)
-    
     loss = LpLoss(size_average=False, reduction=True)
-    loss_vec = LpLoss(size_average=False, reduction=False)
 
     with torch.no_grad():
-        for x, y_true in tqdm(test_loader, desc="Evaluating"):
+        for x, y_true in test_loader:
             x = x.to(device)
             y_true = y_true.to(device)
-            
-            # Get model prediction
             y_pred = model(x)
-            
-            # Project both true and predicted solutions onto eigenfunctions
-            # get_Lap_eigfunc_sq_proj_2d returns (batch, channels, k1, k2)
             y_pred_proj = get_Lap_eigfunc_sq_proj_2d(y_pred, K, K)
-            y_pred = Lap_eigfunc_sum_sq_2d(y_pred_proj, y_pred.shape[-2:])
-            
-            # Compute relative L2 error in projection space
-            # Flatten the projection coefficients
-            batch_size_batch = y_true.shape[0]
-            y_true_flat = y_true.reshape(batch_size_batch, -1)
-            y_pred_flat = y_pred.reshape(batch_size_batch, -1)
-
-            error = loss(y_pred_flat, y_true_flat)
+            y_pred_recon = Lap_eigfunc_sum_sq_2d(y_pred_proj, y_pred.shape[-2:])
+            error = loss(y_pred_recon, y_true)
             total_error += error.item()
-            
-    
-    avg_error = total_error / N_test
-    return avg_error
+    return total_error / N_test
 
 
 def main():
-    """Main function to process all FNO experiments."""
-    # Get experiment directory
+    """Main function to process all FNO experiments: for each experiment, run every model
+    in model_dict.pt, apply projection to outputs, compute errors, and save all per-run errors."""
     base_dir = Path(__file__).parent
-    exp_dirs = sorted(glob(str(base_dir / 'fno-exp*/')))
-    
+    exp_dirs = sorted(glob(str(base_dir / 'fno-exp*/'))) + sorted(glob(str(base_dir / 'fno-project-exp*/')))
+    exp_dirs = sorted(set(exp_dirs))  # dedupe and sort
+
     if len(exp_dirs) == 0:
         print("No FNO experiment directories found!")
         return
-    
+
     print(f"Found {len(exp_dirs)} FNO experiment directories")
-    
-    # Set device
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Using device: {device}")
-    
-    # Results storage
+
     results = []
-    
-    # Process each experiment
+
     for exp_dir in exp_dirs:
-        exp_name = Path(exp_dir).name
+        exp_path = Path(exp_dir)
+        exp_name = exp_path.name
         print(f"\n{'='*80}")
         print(f"Processing: {exp_name}")
         print(f"{'='*80}")
-        
+
         try:
-            # Load model and config
-            config, state_dict = load_model_and_config(exp_dir)
-            
-            # Load test data
+            config, model_dict = load_config_and_model_dict(exp_dir)
+            model_keys = get_model_state_keys(model_dict)
+            if not model_keys:
+                print(f"  No model keys found in model_dict, skipping.")
+                continue
+
             x_test, y_test = load_test_data(config, device)
-            
-            # Determine output space shape from test data
             s_outputspace = tuple(y_test.shape[-2:])
-            
-            # Create model with correct output space shape
-            model = create_model_from_config(config, s_outputspace, device)
-            
-            # Load model weights
-            model.load_state_dict(state_dict)
-            
-            # Get K (number of eigenfunctions) - use N_modes from config
-            K = 25
-            print(f"Using K={K} eigenfunctions")
-            
-            # Evaluate projection error
+            K = int(config.get('project_modes', config.get('N_modes', 25)))
             batch_size = int(config.get('batch_size', 32))
-            proj_error = evaluate_projection_error(
-                model, x_test, y_test, K, device, batch_size=batch_size
-            )
-            
-            print(f"Projection error (K={K}): {proj_error:.6f}")
-            
-            # Store results
+            print(f"  Using K={K} eigenfunctions, {len(model_keys)} model(s) in state_dict")
+
+            projection_errors_per_run = []
+            for model_key in model_keys:
+                model = create_model_from_config(config, s_outputspace, device)
+                model.load_state_dict(model_dict[model_key])
+                err = evaluate_projection_error(
+                    model, x_test, y_test, K, device, batch_size=batch_size
+                )
+                projection_errors_per_run.append(float(err))
+                print(f"  {model_key}: projection error = {err:.6f}")
+
+            mean_err = float(np.mean(projection_errors_per_run))
+            std_err = float(np.std(projection_errors_per_run)) if len(projection_errors_per_run) > 1 else 0.0
+            print(f"  Mean projection error: {mean_err:.6f}" + (f" (std: {std_err:.6f})" if std_err else ""))
+
+            # Save per-experiment projection errors (all runs)
+            out_yaml = exp_path / 'projection_errors.yaml'
+            with open(out_yaml, 'w') as f:
+                yaml.dump({
+                    'projection_errors_per_run': projection_errors_per_run,
+                    'mean_projection_error': mean_err,
+                    'std_projection_error': std_err,
+                    'K': K,
+                    'n_runs': len(projection_errors_per_run),
+                }, f, default_flow_style=False, sort_keys=False)
+            print(f"  Saved: {out_yaml}")
+
             results.append({
                 'experiment': exp_name,
                 'N_train': config.get('N_train'),
                 'K': K,
-                'projection_error': proj_error
+                'projection_errors_per_run': projection_errors_per_run,
+                'mean_projection_error': mean_err,
+                'std_projection_error': std_err,
             })
-            
+
         except Exception as e:
             print(f"Error processing {exp_name}: {e}")
             import traceback
             traceback.print_exc()
             continue
-    
-    # Print summary
+
+    # Summary and global results file
     print(f"\n{'='*80}")
     print("Summary of Results")
     print(f"{'='*80}")
-    print(f"{'Experiment':<20} {'N_train':<10} {'K':<5} {'Projection Error':<20}")
+    print(f"{'Experiment':<24} {'N_train':<10} {'K':<5} {'Mean Proj Err':<14} {'Runs'}")
     print("-" * 80)
     for r in results:
-        print(f"{r['experiment']:<20} {r['N_train']:<10} {r['K']:<5} {r['projection_error']:<20.6f}")
-    
-    # Save results to file
-    results_file = base_dir / 'projection_errors_K={K}.yaml'
+        n_runs = len(r['projection_errors_per_run'])
+        print(f"{r['experiment']:<24} {r['N_train']:<10} {r['K']:<5} {r['mean_projection_error']:<14.6f} {n_runs}")
+
+    results_file = base_dir / 'projection_errors_all.yaml'
     with open(results_file, 'w') as f:
         yaml.dump(results, f, default_flow_style=False, sort_keys=False)
-    print(f"\nResults saved to: {results_file}")
+    print(f"\nAll results saved to: {results_file}")
 
 
 if __name__ == '__main__':

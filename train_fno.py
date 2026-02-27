@@ -55,6 +55,7 @@ def train_fno(config_yml_path):
     # Optional: project model output (and target) onto Laplacian eigenfunctions before computing error
     project = config.get('project', False)
     if project:
+        print("Projecting model output and target onto Laplacian eigenfunctions before computing error")
         project_domain = config.get('domain', 'Square')
         project_modes1 = config.get('project_modes')
         project_modes2 = config.get('project_modes')

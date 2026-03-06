@@ -1,0 +1,172 @@
+- experiment: fno-exp000
+  N_train: 10
+  K: 12
+  projection_errors_per_run:
+  - 0.2466462218761444
+  - 0.25731142520904543
+  - 0.23444716274738311
+  - 0.2327367079257965
+  - 0.25491255342960356
+  mean_projection_error: 0.2452108142375946
+  std_projection_error: 0.010139708536262164
+- experiment: fno-exp001
+  N_train: 25
+  K: 12
+  projection_errors_per_run:
+  - 0.15200570553541184
+  - 0.14789754003286362
+  - 0.1399538666009903
+  - 0.1532268676161766
+  - 0.1530047082901001
+  mean_projection_error: 0.14921773761510848
+  std_projection_error: 0.005014962875350841
+- experiment: fno-exp002
+  N_train: 50
+  K: 12
+  projection_errors_per_run:
+  - 0.11939143478870391
+  - 0.12185832649469376
+  - 0.1377627044916153
+  - 0.1375621059536934
+  - 0.12042588889598846
+  mean_projection_error: 0.12740009212493897
+  std_projection_error: 0.008415931670662393
+- experiment: fno-exp003
+  N_train: 110
+  K: 12
+  projection_errors_per_run:
+  - 0.08294222831726074
+  - 0.08115773379802704
+  - 0.11457576245069503
+  - 0.07733507484197616
+  - 0.07622518062591553
+  mean_projection_error: 0.08644719600677489
+  std_projection_error: 0.014275852406920144
+- experiment: fno-exp004
+  N_train: 225
+  K: 12
+  projection_errors_per_run:
+  - 0.043977951854467394
+  - 0.05415796756744385
+  - 0.04692763015627861
+  - 0.045478349775075914
+  - 0.050494154691696165
+  mean_projection_error: 0.04820721080899239
+  std_projection_error: 0.0036772886428603595
+- experiment: fno-exp005
+  N_train: 450
+  K: 12
+  projection_errors_per_run:
+  - 0.02390726760029793
+  - 0.028005019202828406
+  - 0.021783900558948518
+  - 0.022309240028262137
+  - 0.028151147067546844
+  mean_projection_error: 0.024831314891576767
+  std_projection_error: 0.0027420847492101628
+- experiment: fno-exp006
+  N_train: 900
+  K: 12
+  projection_errors_per_run:
+  - 0.014582644402980804
+  - 0.014381300508975983
+  - 0.02285571217536926
+  - 0.017452519200742245
+  - 0.01898092120885849
+  mean_projection_error: 0.017650619499385355
+  std_projection_error: 0.0031305863343897996
+- experiment: fno-exp007
+  N_train: 1600
+  K: 12
+  projection_errors_per_run:
+  - 0.012726327516138553
+  - 0.01304327666759491
+  - 0.013487038761377334
+  - 0.012947768457233905
+  - 0.019971451759338378
+  mean_projection_error: 0.014435172632336618
+  std_projection_error: 0.0027791812318474956
+- experiment: fno-project-exp000
+  N_train: 10
+  K: 16
+  projection_errors_per_run:
+  - 0.283623269200325
+  - 0.2594939810037613
+  - 0.2320438700914383
+  - 0.2505005764961243
+  - 0.2597001016139984
+  mean_projection_error: 0.25707235968112946
+  std_projection_error: 0.01665733291475251
+- experiment: fno-project-exp001
+  N_train: 25
+  K: 16
+  projection_errors_per_run:
+  - 0.1695323634147644
+  - 0.1450755175948143
+  - 0.16006990939378737
+  - 0.15685835659503936
+  - 0.1589578926563263
+  mean_projection_error: 0.15809880793094636
+  std_projection_error: 0.007829358456983371
+- experiment: fno-project-exp002
+  N_train: 50
+  K: 16
+  projection_errors_per_run:
+  - 0.12242787569761276
+  - 0.1256034916639328
+  - 0.12304149836301803
+  - 0.13486344248056412
+  - 0.11893918156623841
+  mean_projection_error: 0.12497509795427322
+  std_projection_error: 0.005382075275810302
+- experiment: fno-project-exp003
+  N_train: 110
+  K: 16
+  projection_errors_per_run:
+  - 0.09270858436822892
+  - 0.08833673685789108
+  - 0.09548013210296631
+  - 0.0821318531036377
+  - 0.08526083797216416
+  mean_projection_error: 0.08878362888097763
+  std_projection_error: 0.004839510723999529
+- experiment: fno-project-exp004
+  N_train: 225
+  K: 16
+  projection_errors_per_run:
+  - 0.04766616880893707
+  - 0.05288284569978714
+  - 0.054649616777896884
+  - 0.051343792974948885
+  - 0.04944384753704071
+  mean_projection_error: 0.051197254359722146
+  std_projection_error: 0.0024627017135929775
+- experiment: fno-project-exp005
+  N_train: 450
+  K: 16
+  projection_errors_per_run:
+  - 0.03262972831726074
+  - 0.02423394937068224
+  - 0.023562864363193513
+  - 0.03075286477804184
+  - 0.02315986156463623
+  mean_projection_error: 0.026867853678762914
+  std_projection_error: 0.003997552310848838
+- experiment: fno-project-exp006
+  N_train: 900
+  K: 16
+  projection_errors_per_run:
+  - 0.026459419205784797
+  mean_projection_error: 0.026459419205784797
+  std_projection_error: 0.0
+- experiment: fno-project-exp007
+  N_train: 1600
+  K: 16
+  projection_errors_per_run:
+  - 0.009847855791449547
+  - 0.01223448820412159
+  - 0.01193570539355278
+  - 0.023630288392305375
+  - 0.011536204461008311
+  mean_projection_error: 0.01383690844848752
+  std_projection_error: 0.004965851273613523

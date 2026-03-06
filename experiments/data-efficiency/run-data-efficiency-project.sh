@@ -2,7 +2,7 @@
 #SBATCH --job-name=data-efficiency-project
 #SBATCH --output=logs/slurm-%A_%a.out
 #SBATCH --error=logs/slurm-%A_%a.err
-#SBATCH --array=0-7 # Run all 8 experiments
+#SBATCH --array=6 # Run all 8 experiments
 #SBATCH --time=48:00:00
 #SBATCH --gres=gpu:p100:1
 #SBATCH --partition=gpu

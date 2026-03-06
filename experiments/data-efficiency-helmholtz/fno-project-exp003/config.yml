@@ -8,8 +8,8 @@ N_train: 80
 N_val: 500
 N_test: 500
 epochs: 300
-batch_size: 25
-N_layers: 4
+batch_size: 15
+N_layers: 5
 save_prefix: experiments/data-efficiency-helmholtz/fno-project-exp003/
 USE_CUDA: true
 lr: 0.001
@@ -27,3 +27,4 @@ project: true
 domain: Circle
 circle_radius: 0.5
 circle_extent: 0.5
+project_modes: 24

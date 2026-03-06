@@ -16,7 +16,7 @@ BASE_DIR = Path(__file__).parent
 N_TRAIN_VALUES = [10, 20, 40, 80, 150, 310, 625, 1250, 2500, 5000, 10000]
 
 # Paths to template configs
-FNO_TEMPLATE = BASE_DIR / 'fno-config.yml'
+FNO_TEMPLATE = BASE_DIR / 'fno-project-config.yml'
 
 
 def load_template(template_path):
@@ -46,11 +46,7 @@ def generate_experiments():
         config = fno_base_config.copy()
         config['N_train'] = n_train
         config['save_prefix'] = f"experiments/{BASE_DIR.name}/{exp_name}/"
-        config['project'] = True 
-        config['domain'] = 'Circle'
-        config['circle_radius'] = 0.5
-        config['circle_extent'] = 0.5
-        config['project_modes'] = 16
+
 
         # Write config file
         config_path = exp_dir / 'config.yml'

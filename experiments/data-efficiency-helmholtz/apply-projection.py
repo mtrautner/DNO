@@ -63,7 +63,7 @@ def main():
         mask = torch.tensor(mask, dtype=torch.float32, device=device)
 
         # Params
-        K = config.get("project_modes", 24)
+        K = 36
         radius = config.get("circle_radius", 0.5)
         extent = config.get("circle_extent", 0.5)
         d_in = config["d_in"]

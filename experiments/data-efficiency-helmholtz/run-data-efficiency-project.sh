@@ -12,8 +12,8 @@
 # Create logs directory if it doesn't exist
 mkdir -p logs
 
-# Activate conda environment
-conda init
+# Activate conda environment (source needed for non-interactive batch jobs)
+source "$(conda info --base)/etc/profile.d/conda.sh"
 conda activate python3.12
 
 # Load cuda module
@@ -59,7 +59,10 @@ EXP_NAME=$(basename "$EXP_DIR")
 # Determine which training script to use based on experiment name
 if [[ "$EXP_NAME" == fno-project-exp* ]]; then
     TRAIN_SCRIPT="train_fno.py"
-
+else
+    echo "Error: Cannot determine training script for experiment: $EXP_NAME"
+    exit 1
+fi
 
 # Check if experiment directory exists
 if [ ! -d "$EXP_DIR" ]; then

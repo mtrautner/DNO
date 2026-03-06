@@ -1,4 +1,5 @@
 projection_errors_per_run:
-- 0.656725341796875
-mean_projection_error: 0.656725341796875
-K: 24
+- 0.6607064208984375
+- 0.6587901000976563
+mean_projection_error: 0.6597482604980469
+K: 36

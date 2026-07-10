@@ -1,0 +1,7 @@
+Average relative L2 test: 0.3292956054210663
+Average relative L2 train: 0.36378785967826843
+Average relative L2 validation: 0.35797765851020813
+Least-squares solve time (sec): 19.854167000001326
+Model parameters: 16777216
+Total time elapsed (min): 0.3691876555666871
+Total time elapsed (sec): 22.151259334001224

@@ -157,7 +157,7 @@ def solve_single(domain, facet_tags, omega=5*np.pi/2, b=1.0, n_gaussian_range=[2
     V = fem.functionspace(domain, ("CG", degree))
     n_gaussians = np.random.randint(n_gaussian_range[0], n_gaussian_range[1])
     a_func, _ = make_coefficient_a(domain, V, n_gaussians=n_gaussians)
-
+    pdb.set_trace()                             #####   
     u, v = TrialFunction(V), TestFunction(V)
     omega2 = Constant(domain, PETSc.ScalarType(omega ** 2))
     a = inner(grad(u), grad(v)) * dx - omega2 * a_func * u * v * dx

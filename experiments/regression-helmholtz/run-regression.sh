@@ -2,8 +2,8 @@
 #SBATCH --job-name=regression-helmholtz
 #SBATCH --output=logs/slurm-%A_%a.out
 #SBATCH --error=logs/slurm-%A_%a.err
-#SBATCH --array=0-109%20  # 110 experiments (0-indexed); run 20 in parallel
-#SBATCH --time=08:00:00
+#SBATCH --array=28-109  # 110 experiments (0-indexed); run 20 in parallel
+#SBATCH --time=00:45:00
 #SBATCH --gres=gpu:p100:1
 #SBATCH --partition=gpu
 #SBATCH --mem=32G
